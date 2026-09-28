@@ -1,0 +1,8 @@
+{
+  "img_size": 256,
+  "model_name": "efficientnet_b4",
+  "heart_auc": 0.9071,
+  "kidney_auc": 0.8655,
+  "train_epochs": 20,
+  "description": "OcuScan dual-head retinal risk model"
+}
