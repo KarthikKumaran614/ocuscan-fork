@@ -10,7 +10,7 @@ that could not be measured is None, the reason goes into `warnings`, and
 the report shows "Not measurable".
 """
 import base64
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -21,6 +21,10 @@ from morphometrics import microns_per_pixel, camera_fov_degrees
 WORKING_MAX_SIDE = 768      # segmentation / lesion working resolution
 CALIBRE_MAX_SIDE = 2048     # vessel widths are measured on the photo at up to this size
 NOT_MEASURABLE = "Not measurable"
+
+
+# Stages of one eye's analysis, in order (see EyePipeline.analyse_eye).
+PIPELINE_STAGES = ["preprocess", "vessels", "optic_disc", "lesions", "morphometrics", "calibre", "grading"]
 
 
 def _b64_png(img: np.ndarray) -> str:
@@ -51,7 +55,14 @@ class EyePipeline:
         self.pre = RetinalPreprocessor()
 
     # ------------------------------------------------------------- one eye
-    def analyse_eye(self, image_bytes: bytes, eye: str, patient: Dict[str, Any]) -> Dict[str, Any]:
+    def analyse_eye(self, image_bytes: bytes, eye: str, patient: Dict[str, Any],
+                    progress: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+        """
+        Full analysis of one eye. ``progress(stage)`` is called as each stage
+        starts, with one of PIPELINE_STAGES, so callers can report real progress.
+        """
+        step = progress or (lambda _stage: None)
+        step("preprocess")
         img_full = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
         if img_full is None:
             raise ValueError(f"{eye.capitalize()} eye: image could not be decoded.")
@@ -65,7 +76,9 @@ class EyePipeline:
         fov_d = self.pre.fov_geometry(fov)["diameter"]
         um_px = microns_per_pixel(fov_d)
 
+        step("vessels")
         v = self.vs.segment(work_bytes)
+        step("optic_disc")
         od = self.ods.segment(work_bytes)
         if v.get("vessel_density", 0) < 0.02:
             warnings.append("Very few vessels detected: image may be blurred, dark or not centred on the retina.")
@@ -74,6 +87,7 @@ class EyePipeline:
         elif not od.get("cdr_measurable"):
             warnings.append(f"Cup-to-disc ratio not measurable ({od.get('failure_reason')}).")
 
+        step("lesions")
         lesions = self.ld.detect_lesions(
             img, vessel_mask=v.get("binary_mask_full"),
             disc_mask=od.get("disc_mask_full") if od.get("disc_found") else None,
@@ -82,6 +96,7 @@ class EyePipeline:
         if lesions.get("lesion_risk_level") == "Not analysable":
             warnings.append("Lesion detection could not run on this image.")
 
+        step("morphometrics")
         tort = self.tort.analyze(v.get("binary_mask"), v.get("skeleton"))
         frac = self.frac.analyze(v.get("binary_mask"))
         bif = self.bif.analyze(v.get("binary_mask"), v.get("skeleton"))
@@ -97,6 +112,7 @@ class EyePipeline:
             if len(ys):
                 disc_diam_px = float(ys.max() - ys.min() + 1)  # vertical disc diameter
                 disc_diam_um = disc_diam_px * um_px if um_px else None
+        step("calibre")
         calibre = self._calibre(img_full, img, v, od, disc_diam_px, um_px)
         if not calibre.get("measurable"):
             warnings.append(f"Artery/vein ratio not measurable ({calibre.get('note')}).")
@@ -108,6 +124,7 @@ class EyePipeline:
             warnings.append(f"This photo looks like a {laterality} eye (optic disc on the {laterality} side) "
                             f"but was uploaded as the {eye} eye. Check the two eyes were not swapped.")
 
+        step("grading")
         morph = {
             "tortuosity_score": tort.get("tortuosity_score"),
             "mean_arc_to_chord_ratio": tort.get("mean_arc_to_chord_ratio"),

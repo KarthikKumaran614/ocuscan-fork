@@ -1,13 +1,15 @@
-# OcuScan | Clinical AI Diagnostic Workstation
+# OcuScan | Retinal AI Screening Research Prototype
+
+> **Research use only.** OcuScan is a student research prototype, not a medical device. It is not cleared or approved by the FDA or any other regulator, has not been clinically validated, and must not be used for diagnosis or treatment decisions.
 
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/AI-PyTorch%20%7C%20EfficientNet--B4-EE4C2C?logo=pytorch)](https://pytorch.org/)
 [![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?logo=react)](https://react.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
-[![Compliance](https://img.shields.io/badge/Clinical-ETDRS%20%7C%20KWB%20%7C%20ISNT-10B981)](#clinical-references)
+[![Status](https://img.shields.io/badge/Status-Research%20prototype-F59E0B)](#clinical-logic-notes)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**OcuScan** is an AI-powered ophthalmic and systemic clinical screening workstation. By analyzing bilateral non-mydriatic fundus images alongside patient electronic health records (EHR), OcuScan screens for **5 major ocular and systemic pathologies in under 60 seconds**.
+**OcuScan** analyses colour fundus photos of both eyes (PNG or JPEG; DICOM is not supported), together with a few patient details, and produces research screening outputs for diabetic retinopathy, glaucoma suspect, hypertensive retinopathy signs and cardio-renal risk factors.
 
 ---
 
@@ -15,9 +17,9 @@
 
 | Condition | Diagnostic Standard | Key Quantified Biomarkers |
 | :--- | :--- | :--- |
-| **Diabetic Retinopathy (DR)** | ETDRS 5-Stage Scale (Grades 0–4) | Microaneurysms, Hemorrhages, Hard Exudates, Cotton Wool Spots |
+| **Diabetic Retinopathy (DR)** | International Clinical DR scale (ICDR, grades 0–3 detectable) | Microaneurysms, Hemorrhages, Hard Exudates, Cotton Wool Spots |
 | **Glaucoma Suspect** | Optic Nerve Head Morphometry | Cup-to-Disc Ratio (CDR), Vertical CDR, Quadrant ISNT Rule Compliance |
-| **Hypertensive Retinopathy** | Keith-Wagener-Barker (KWB I–IV) | Arteriole-to-Venule Ratio (AVR), Arteriolar Attenuation, AV Nicking |
+| **Hypertensive Retinopathy** | Partial Keith-Wagener-Barker signs | Measured artery/vein ratio (AVR), haemorrhage/exudate pattern; AV nicking and papilloedema not assessed |
 | **Cardiovascular Risk** | Rule-based risk-factor burden + dual-eye network research output | Recorded risk factors (age, sex, BP, diabetes, smoking, family history, BMI, retinopathy); network output is uncalibrated |
 | **Chronic Kidney Disease** | Rule-based risk-factor burden + dual-eye network research output | Recorded risk factors (age, BP, diabetes, smoking, BMI, retinopathy); network output is uncalibrated |
 
@@ -31,7 +33,7 @@
   - **Arc-to-Chord Vessel Tortuosity**: Measures vascular elongation and hydrostatic hemodynamic stress.
   - **Bifurcation Geometry**: Verifies biofluidic compliance according to Murray’s minimum work law ($d_0^3 = d_1^3 + d_2^3$).
 - **Interactive Multi-Layer Clinical Viewer**: Allows clinicians to inspect segmented vessels, optic disc/cup contours, segmented lesions, and **GradCAM** heatmaps for the heart and kidney outputs of each eye (computed with the patient's real other eye, age and sex).
-- **One-Click Clinical Dossier Export**: Formatted printable PDF diagnostic report complete with patient demographics, biomarker matrix, and physician sign-off block.
+- **Printable report**: print or save as PDF from the browser, with the research-use statement on every page.
 
 ---
 
@@ -42,19 +44,24 @@ ocuscan/
 ├── docker-compose.yml                # Multi-container orchestration (Backend + Frontend)
 ├── run_all.bat                       # Windows one-click launcher (local dev)
 ├── backend/
-│   ├── Dockerfile                    # Python 3.11 + PyTorch CPU + FastAPI image
-│   ├── requirements.txt              # Python dependencies
+│   ├── Dockerfile                    # Python 3.13 + PyTorch CPU + FastAPI image
+│   ├── requirements.txt              # Pinned Python dependencies
+│   ├── requirements-dev.txt          # + pytest, httpx
 │   ├── api/
-│   │   └── main.py                   # FastAPI server & pipeline orchestrator
+│   │   ├── main.py                   # FastAPI server & pipeline orchestrator
+│   │   └── jobs.py                   # Scan worker pool, queue & progress
 │   ├── database/
-│   │   └── db.py                     # SQLite clinical history & auto-seeding
+│   │   ├── db.py                     # SQLite report history (demo records flagged)
+│   │   └── demo_images.json          # Hashes of the bundled sample photos
 │   ├── diagnosis/
-│   │   ├── dr_grader.py              # ETDRS Diabetic Retinopathy grader
+│   │   ├── dr_grader.py              # ICDR diabetic retinopathy grader
 │   │   ├── glaucoma_assessor.py      # CDR & ISNT glaucoma evaluator
 │   │   └── hypertensive_grader.py    # Keith-Wagener-Barker hypertension grader
 │   ├── model/
 │   │   ├── model_config.json         # Training input size, preprocessing, reported (unverified) AUCs
-│   │   └── ocuscan_best.pth          # PyTorch trained model weights
+│   │   ├── ocuscan_best.pth          # Dual-eye network weights
+│   │   ├── vessel_unet.pth           # Vessel U-Net, trained on FIVES
+│   │   └── disc_cup_unet.pth         # Optic disc/cup U-Net, trained on PAPILA
 │   ├── morphometrics/
 │   │   ├── bifurcation.py            # Branching geometry & Murray's Law
 │   │   ├── fractal_analysis.py       # Box-counting fractal dimension
@@ -71,7 +78,7 @@ ocuscan/
     └── ocuscan-app/                  # React 19 Clinical Workstation Dashboard
         ├── Dockerfile                # Multi-stage Node 20 build + Nginx server
         ├── nginx.conf                # Nginx reverse proxy & SPA routing config
-        ├── public/samples/           # Pitch demo retinal fundus cases
+        ├── public/samples/           # Demo fundus photos (scans of these are saved as demo records)
         └── src/
             ├── components/           # ClinicalNavbar & UI components
             ├── services/             # Backend API client
@@ -90,6 +97,8 @@ Open a terminal (PowerShell, Command Prompt, or Mac/Linux Terminal) and run:
 git clone https://github.com/KishoreKalkin7/ocuscan.git
 cd ocuscan
 ```
+
+The model weights (`backend/model/*.pth`, about 95 MB) are currently plain git files. Moving them to [Git LFS](https://git-lfs.com) is recommended; see "Model weights and Git LFS" below. Once they are in LFS, a clone needs `git lfs pull`, and the backend refuses to start with a clear message if it finds LFS pointer files instead of weights.
 
 ---
 
@@ -138,8 +147,8 @@ Once both containers are running:
 If you prefer running Python and Node.js directly on your machine:
 
 **Prerequisites:**
-- **Python 3.11+**
-- **Node.js 18+ / 20+**
+- **Python 3.12 or 3.13** (the pinned packages need 3.12+)
+- **Node.js 20+**
 
 #### 1. First-Time Backend Setup (FastAPI)
 ```bash
@@ -156,8 +165,8 @@ venv\Scripts\activate.bat
 # On macOS / Linux:
 source venv/bin/activate
 
-# Install dependencies
-pip install -r requirements.txt
+# Install the pinned dependencies (the extra index gives a smaller CPU-only PyTorch)
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 
 # Start API server
 uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
@@ -168,7 +177,7 @@ Backend will be live at `http://127.0.0.1:8000` (Swagger docs at `http://127.0.0
 Open a second terminal:
 ```bash
 cd frontend/ocuscan-app
-npm install
+npm ci      # installs the exact versions in package-lock.json
 npm start
 ```
 Frontend will be live at `http://localhost:3000`.
@@ -182,12 +191,29 @@ Once `backend/venv` and `frontend/ocuscan-app/node_modules` are installed, Windo
 
 ```bash
 # Backend (from backend/)
-pip install pytest httpx
-pytest -q tests
+pip install -r requirements-dev.txt --extra-index-url https://download.pytorch.org/whl/cpu
+python -m pytest -q tests
 
 # Frontend (from frontend/ocuscan-app/)
 CI=true npm test
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs both test suites and the frontend build on every push and pull request.
+
+### Model weights and Git LFS
+
+To store the weights with Git LFS (Git for Windows includes it), run once from the repository root and push:
+
+```bash
+git lfs install
+git lfs track "*.pth"
+git rm --cached backend/model/*.pth
+git add .gitattributes backend/model/*.pth
+git commit -m "Store model weights with Git LFS"
+git push
+```
+
+This keeps new versions of the weights out of normal git history. The 79 MB file already in past commits stays there unless the history is rewritten (`git lfs migrate import --include="*.pth" --everything`, which needs a force-push and every collaborator to re-clone).
 
 The backend tests use the bundled sample images. The "DR" samples are the healthy photo with lesions painted on, so the difference between the two pairs gives exact lesion positions for checking the detector.
 
@@ -263,12 +289,17 @@ Each script tests on the dataset's held-out split and compares against the class
 
 ---
 
-## Pitch Presentation Shortcuts
+## Server Behaviour
 
-The application includes built-in quick presets designed for live medical presentations:
-- **Instant Pitch Demo Button**: Located on the landing page and navigation bar; preloads verified bilateral scans and EHR data.
-- **Interactive Layer Inspection**: Toggle between raw scan, vessel segmentation, optic disc contour, multi-lesion highlights, and GradCAM attention heatmaps.
-- **One-Click Medical Dossier Export**: Generate and print an official clinical A4 screening report with ICD-10 diagnostic coding.
+- **Scans never block the server.** Each scan runs on a fixed pool of worker threads, so health checks, the History page and progress polls stay responsive while scans run. `OCUSCAN_SCAN_WORKERS` (default 2) scans run at once; up to `OCUSCAN_MAX_PENDING_SCANS` (default 16) can be queued or running, after which the server answers HTTP 503 "Server busy".
+- **Real progress.** The app uses `POST /analyses`, which returns a job id, and polls `GET /analyses/{job_id}`. The response lists each step as the server reaches it (quality check, each eye's vessels/disc/lesions/measurements, risk model, report). `POST /predict` still exists and waits for the whole result.
+- **Refresh-safe.** The images, form, running job and finished report are kept in the browser's IndexedDB, so a page refresh resumes where it was.
+
+## Demo Data
+
+- The **Demo case** button, the **sample photos** on the capture page and the **demo profiles** on the patient form all mark the scan as a demo. The server also recognises the bundled sample photos by their SHA-256 hash.
+- Demo records are hidden on the History page and never counted in its statistics. Tick **Show demo records** to see them.
+- The database starts empty. To add the three example records for a presentation, start the backend with `OCUSCAN_SEED_DEMO=1`; they are flagged as demo records too.
 
 ---
 

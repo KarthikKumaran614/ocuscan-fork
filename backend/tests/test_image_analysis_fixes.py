@@ -36,6 +36,7 @@ read = lambda n: cv2.imread(os.path.join(SAMPLES, n))
 def client(tmp_path_factory):
     import database.db as db
     db.DB_FILE = str(tmp_path_factory.mktemp("db") / "t.db")
+    db.init_db()
     from fastapi.testclient import TestClient
     import api.main as main
     return TestClient(main.app)

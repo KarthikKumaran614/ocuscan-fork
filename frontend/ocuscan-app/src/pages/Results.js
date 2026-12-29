@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClinicalNavbar from '../components/ClinicalNavbar';
+import { clearScan, loadResult } from '../services/scanSession';
 import './Pages.css';
 
 function Results() {
@@ -17,24 +18,29 @@ function Results() {
   const [kidneyOffset, setKidneyOffset] = useState(283);
 
   useEffect(() => {
-    const res = window.ocuScanResults;
-    if (!res) {
-      navigate('/');
-      return;
-    }
-    setData(res);
+    let alive = true;
+    // The report survives a page refresh (kept in the browser's IndexedDB).
+    loadResult().then((res) => {
+      if (!alive) return;
+      if (!res) {
+        navigate('/', { replace: true });
+        return;
+      }
+      setData(res);
 
-    // Animate radial gauges after component mounts
-    setTimeout(() => {
-      if (res.systemic_risk?.heart_risk?.score) {
-        const hScore = res.systemic_risk.heart_risk.score / 100;
-        setHeartOffset(CIRC - hScore * CIRC);
-      }
-      if (res.systemic_risk?.kidney_risk?.score) {
-        const kScore = res.systemic_risk.kidney_risk.score / 100;
-        setKidneyOffset(CIRC - kScore * CIRC);
-      }
-    }, 300);
+      // Animate radial gauges after component mounts
+      setTimeout(() => {
+        if (res.systemic_risk?.heart_risk?.score) {
+          const hScore = res.systemic_risk.heart_risk.score / 100;
+          setHeartOffset(CIRC - hScore * CIRC);
+        }
+        if (res.systemic_risk?.kidney_risk?.score) {
+          const kScore = res.systemic_risk.kidney_risk.score / 100;
+          setKidneyOffset(CIRC - kScore * CIRC);
+        }
+      }, 300);
+    });
+    return () => { alive = false; };
   }, [navigate]);
 
   if (!data) return null;
@@ -70,13 +76,14 @@ function Results() {
     window.print();
   };
 
-  const handleScanAgain = () => {
-    window.ocuScanResults = null;
-    window.leftEyeFile = null;
-    window.rightEyeFile = null;
-    window.ocuScanFormData = null;
+  const handleScanAgain = async () => {
+    await clearScan();
     navigate('/capture');
   };
+
+  const reportDate = triage_summary?.timestamp
+    ? new Date(String(triage_summary.timestamp).replace(' ', 'T'))
+    : null;
 
   return (
     <>
@@ -92,10 +99,10 @@ function Results() {
               </span>
               <div>
                 <h1 className="triage-title">
-                  {triage_summary?.overall_status || 'Clinical Screening Report'}
+                  {triage_summary?.overall_status || 'Screening report'}
                 </h1>
                 <p className="triage-meta">
-                  Patient ID: <strong>{metadata?.patientId || '—'}</strong> • Age: <strong>{metadata?.age}</strong> ({metadata?.gender}) • BP: <strong>{metadata?.blood_pressure || 'not recorded'}</strong> • Diabetes: <strong>{metadata?.diabetes ? 'Positive' : 'None'}</strong> • Date: <strong>{new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong>
+                  Patient ID: <strong>{metadata?.patientId || '—'}</strong> • Age: <strong>{metadata?.age}</strong> ({metadata?.gender}) • BP: <strong>{metadata?.blood_pressure || 'not recorded'}</strong> • Diabetes: <strong>{metadata?.diabetes ? 'Positive' : 'None'}</strong> • Date: <strong>{reportDate && !Number.isNaN(reportDate.getTime()) ? reportDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'not recorded'}</strong>
                 </p>
               </div>
             </div>
@@ -104,14 +111,18 @@ function Results() {
               <button className="btn-outline-glass" onClick={() => navigate('/history')} title="View Patient Archive">
                 📋 Patient Archive
               </button>
-              <button className="btn-outline-glass" onClick={handlePrint} title="Print or Save as Medical Dossier PDF">
-                📄 Export Clinical PDF
+              <button className="btn-outline-glass" onClick={handlePrint} title="Print, or save as PDF from the print dialog">
+                📄 Print report
               </button>
               <button className="btn-primary-glow" onClick={handleScanAgain}>
                 + New Patient Scan
               </button>
             </div>
           </div>
+          <p className="research-notice" role="note">
+            <strong>Research use only.</strong> {data.intended_use || 'OcuScan is a research prototype, not a medical device. It is not cleared or approved by the FDA or any regulator and must not be used for diagnosis or treatment decisions.'}
+            {metadata?.is_demo && ' This is a demo record (sample photos or a demo profile).'}
+          </p>
           {Array.isArray(data.analysis_warnings) && data.analysis_warnings.length > 0 && (
             <div role="alert" style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid var(--amber-warning)', borderRadius: '12px', padding: '12px 16px', margin: '0 0 16px', fontSize: '13px' }}>
               <strong style={{ color: 'var(--amber-warning)' }}>Check before relying on this report:</strong>
@@ -193,7 +204,7 @@ function Results() {
                 </div>
 
                 <div className="clinical-rec-box">
-                  <strong>Clinical Directive: </strong>
+                  <strong>Suggested next step: </strong>
                   {dr.recommendation || '—'}
                   <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--cyan-primary)' }}>
                     Urgency: {dr.clinical_urgency || '—'}
@@ -227,7 +238,7 @@ function Results() {
                 </div>
 
                 <div className="clinical-rec-box">
-                  <strong>Clinical Directive: </strong>
+                  <strong>Suggested next step: </strong>
                   {glaucoma.recommendation || '—'}
                   <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--cyan-primary)' }}>
                     Urgency: {glaucoma.clinical_urgency || '—'}
@@ -259,7 +270,7 @@ function Results() {
                 </div>
 
                 <div className="clinical-rec-box">
-                  <strong>Clinical Directive: </strong>
+                  <strong>Suggested next step: </strong>
                   {htn.recommendation || 'Regular blood pressure monitoring recommended.'}
                   <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--cyan-primary)' }}>
                     Urgency: {htn.clinical_urgency || '—'}
