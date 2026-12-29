@@ -295,6 +295,20 @@ Each script tests on the dataset's held-out split and compares against the class
 - **Retinal viewer:** the home page and the report share one viewer. Choose a layer on the filter wheel (lesions, vessels, arteries and veins, optic disc, heatmaps), then move the lens across the photo, or switch to the whole image. On the report, each finding has a button that shows its evidence on the image.
 - **Colour means status only:** green for pass, gold for monitor, red for refer.
 
+## Heart and Kidney Risk
+
+The report's heart and kidney results come from published, validated scores calculated from the patient form. They do not use the photos.
+
+| Result | Method | Inputs | Output |
+| :--- | :--- | :--- | :--- |
+| Heart attack or stroke | WHO 2019 cardiovascular risk model (Kaptoge et al., *Lancet Global Health* 2019), recalibrated for South Asia | Age 40-80, sex, systolic BP, current smoking, and either BMI (non-laboratory model) or total cholesterol plus diabetes (laboratory model) | 10-year risk in %, in the WHO chart bands |
+| Chronic kidney disease | SCORED questionnaire (Bang et al., *Arch Intern Med* 2007) | Age, sex, anaemia, high blood pressure, diabetes, heart attack or stroke, heart failure, leg circulation disease, protein in urine | Points out of 12; 4 or more means about a 1 in 5 chance of CKD and calls for an eGFR blood test |
+
+- The WHO model is ported from the MIT-licensed R package WHORiskCalculator. It matches the WHO working group's Stata reference results to within 1e-9 on all 200 test cases (`tests/test_systemic_risk.py`).
+- To use another region or country, set `OCUSCAN_WHO_REGION` (for example `western_europe`) or `OCUSCAN_WHO_COUNTRY` (ISO3 code, for example `IND`).
+- Answers left as "not known" score zero in SCORED, as the questionnaire specifies. The report shows how high the score could go if they apply.
+- The dual-eye neural network's heart and kidney outputs are still shown, labelled uncalibrated. They do not affect the result or triage until the network is validated on data with real heart and kidney outcomes.
+
 ## Server Behaviour
 
 - **Scans never block the server.** Each scan runs on a fixed pool of worker threads, so health checks, the History page and progress polls stay responsive while scans run. `OCUSCAN_SCAN_WORKERS` (default 2) scans run at once; up to `OCUSCAN_MAX_PENDING_SCANS` (default 16) can be queued or running, after which the server answers HTTP 503 "Server busy".
