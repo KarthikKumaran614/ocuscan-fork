@@ -103,18 +103,18 @@ function Landing() {
               <span className="modality-icon">❤️</span>
               <h3 className="modality-title">Cardiovascular Risk</h3>
               <p className="modality-desc">
-                EfficientNet-B4 multimodal fusion predicting 10-year systemic cardiovascular stress.
+                Rule-based risk-factor burden, shown alongside a dual-eye EfficientNet-B4 research output (uncalibrated).
               </p>
-              <span className="modality-badge">AUC 0.907</span>
+              <span className="modality-badge">Risk-factor index</span>
             </div>
 
             <div className="modality-card">
               <span className="modality-icon">🫘</span>
               <h3 className="modality-title">Chronic Kidney Disease</h3>
               <p className="modality-desc">
-                Retinal microangiopathy assessment correlating vascular rarefaction with renal function.
+                Rule-based kidney risk-factor burden, shown alongside the same network's research output (uncalibrated).
               </p>
-              <span className="modality-badge">AUC 0.865</span>
+              <span className="modality-badge">Risk-factor index</span>
             </div>
           </div>
 

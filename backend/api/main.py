@@ -61,7 +61,7 @@ def root():
         "version": "2.0.0",
         "status": "online",
         "capabilities": [
-            "Dual-Head Cardio-Renal Risk Prediction (EfficientNet-B4)",
+            "Cardio-renal risk-factor burden (rule-based) with dual-eye EfficientNet-B4 research output (uncalibrated)",
             "ETDRS Diabetic Retinopathy Grading (5-Stage)",
             "Glaucoma Suspect Evaluation (CDR & ISNT Rule)",
             "Keith-Wagener-Barker Hypertensive Retinopathy Grading",
@@ -76,8 +76,8 @@ def root():
 def health():
     return {
         "status": "healthy",
-        "deep_learning_backbone": "EfficientNet-B4 Dual-Head",
-        "segmentation_engine": "Vessel UNet / Frangi + Optic Disc Classical/DeepLab",
+        "deep_learning_backbone": f"{predictor.model_name} dual-eye ({predictor.img_size}px), metrics unverified",
+        "segmentation_engine": "Frangi vessel filter + classical optic disc (no trained segmentation weights loaded)",
         "diagnostics_ready": True
     }
 
@@ -171,21 +171,6 @@ async def predict(
         fractal_res = fractal_analyzer.analyze(vessel_mask)
         bif_res = bifurcation_analyzer.analyze(vessel_mask, skeleton)
 
-        # 4. Multimodal Deep Learning Prediction (Heart & Kidney + GradCAM)
-        ai_res = predictor.predict(
-            left_bytes=left_bytes,
-            right_bytes=right_bytes,
-            age=age,
-            gender=gender,
-            blood_pressure=blood_pressure,
-            diabetes=diabetes,
-            smoking=smoking,
-            family_history=family_history,
-            lesion_count=lesion_res.get("total_lesion_count", 0),
-            tortuosity=tort_res.get("mean_arc_to_chord_ratio", 1.05),
-            fractal_dim=fractal_res.get("fractal_dimension", 1.42)
-        )
-
         morph_combined = {
             "tortuosity_score": tort_res.get("tortuosity_score", 0.0),
             "mean_arc_to_chord_ratio": tort_res.get("mean_arc_to_chord_ratio", 1.0),
@@ -206,10 +191,29 @@ async def predict(
         # Hypertensive Retinopathy (KWB I-IV)
         htn_res = hypertensive_grader.grade(tort_res, bif_res, lesion_res, od_res)
 
+        # 4. Systemic risk: rule-based risk-factor burden (shown as the score)
+        #    plus the neural network's raw, uncalibrated output and GradCAM
+        #    heatmaps for both eyes computed on the patient's real inputs.
+        ai_res = predictor.predict(
+            left_bytes=left_bytes,
+            right_bytes=right_bytes,
+            age=age,
+            gender=gender,
+            blood_pressure=blood_pressure,
+            diabetes=diabetes,
+            smoking=smoking,
+            family_history=family_history,
+            height=height,
+            weight=weight,
+            dr_grade=dr_res.get("dr_grade"),
+        )
+
         # 6. Overall Clinical Triage Status
         # Highest numeric urgency across specialties:
         # 0 routine, 1 monitor/review, 2 refer, 3 urgent, 4 emergency.
-        systemic_level = 3 if (ai_res["heart_risk"]["label"] == "HIGH" or
+        # A high risk-factor burden calls for a risk assessment (refer), not
+        # urgent care; the uncalibrated network output never drives triage.
+        systemic_level = 2 if (ai_res["heart_risk"]["label"] == "HIGH" or
                                ai_res["kidney_risk"]["label"] == "HIGH") else 0
         level = max(dr_res.get("urgency_level", 0),
                     glaucoma_res.get("urgency_level", 0),
@@ -296,8 +300,9 @@ async def predict(
                 "timestamp": None  # Will be stamped on client
             },
             "systemic_risk": {
-                "heart_risk": ai_res["heart_risk"],
-                "kidney_risk": ai_res["kidney_risk"]
+                "heart_risk": {k: v for k, v in ai_res["heart_risk"].items() if not k.startswith("gradcam")},
+                "kidney_risk": {k: v for k, v in ai_res["kidney_risk"].items() if not k.startswith("gradcam")},
+                "model_info": ai_res["model_info"]
             },
             "ophthalmic_diagnoses": {
                 "diabetic_retinopathy": dr_res,
@@ -308,8 +313,11 @@ async def predict(
             "biomarkers": biomarkers,
             "visual_layers": {
                 "raw_fundus": f"data:image/png;base64,{raw_b64}",
+                # Heatmaps for both eyes; each uses the other eye and the real age/sex
                 "gradcam_heart": f"data:image/png;base64,{ai_res['heart_risk'].get('gradcam')}",
                 "gradcam_kidney": f"data:image/png;base64,{ai_res['kidney_risk'].get('gradcam')}",
+                "gradcam_heart_right": f"data:image/png;base64,{ai_res['heart_risk'].get('gradcam_right')}",
+                "gradcam_kidney_right": f"data:image/png;base64,{ai_res['kidney_risk'].get('gradcam_right')}",
                 "vessel_overlay": f"data:image/png;base64,{v_res.get('overlay_b64')}",
                 "optic_disc_overlay": f"data:image/png;base64,{od_res.get('overlay_b64')}",
                 "lesion_overlay": lesion_res.get("overlay_image_base64")

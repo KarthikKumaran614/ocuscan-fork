@@ -241,12 +241,12 @@ function History() {
                         </span>
                       </td>
                       <td>
-                        <span style={{ color: r.heart_risk_score > 60 ? 'var(--rose-danger)' : 'var(--emerald-success)', fontWeight: '600' }}>
-                          {r.heart_risk_score ? `${Math.round(r.heart_risk_score)}% CVD` : '--'}
+                        <span style={{ color: r.heart_risk_label === 'HIGH' ? 'var(--rose-danger)' : 'var(--emerald-success)', fontWeight: '600' }}>
+                          {r.heart_risk_score != null ? `${Math.round(r.heart_risk_score)}/100` : '--'}
                         </span>
                         {' • '}
-                        <span style={{ color: r.kidney_risk_score > 60 ? 'var(--rose-danger)' : 'var(--emerald-success)', fontWeight: '600' }}>
-                          {r.kidney_risk_score ? `${Math.round(r.kidney_risk_score)}% Renal` : '--'}
+                        <span style={{ color: r.kidney_risk_label === 'HIGH' ? 'var(--rose-danger)' : 'var(--emerald-success)', fontWeight: '600' }}>
+                          {r.kidney_risk_score != null ? `${Math.round(r.kidney_risk_score)}/100` : '--'}
                         </span>
                       </td>
                       <td style={{ textAlign: 'right' }}>

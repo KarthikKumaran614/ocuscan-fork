@@ -18,19 +18,19 @@
 | **Diabetic Retinopathy (DR)** | ETDRS 5-Stage Scale (Grades 0–4) | Microaneurysms, Hemorrhages, Hard Exudates, Cotton Wool Spots |
 | **Glaucoma Suspect** | Optic Nerve Head Morphometry | Cup-to-Disc Ratio (CDR), Vertical CDR, Quadrant ISNT Rule Compliance |
 | **Hypertensive Retinopathy** | Keith-Wagener-Barker (KWB I–IV) | Arteriole-to-Venule Ratio (AVR), Arteriolar Attenuation, AV Nicking |
-| **Cardiovascular Risk** | EfficientNet-B4 Neural Fusion | 10-Year Microvascular CVD Stress Index (**AUC: 0.907**) |
-| **Chronic Kidney Disease** | Retinal Microangiopathy | Microvascular Rarefaction & Structural Complexity (**AUC: 0.865**) |
+| **Cardiovascular Risk** | Rule-based risk-factor burden + dual-eye network research output | Recorded risk factors (age, sex, BP, diabetes, smoking, family history, BMI, retinopathy); network output is uncalibrated |
+| **Chronic Kidney Disease** | Rule-based risk-factor burden + dual-eye network research output | Recorded risk factors (age, BP, diabetes, smoking, BMI, retinopathy); network output is uncalibrated |
 
 ---
 
 ## Architectural Highlights
 
-- **Multimodal Neural Fusion**: Fuses bilateral (OD + OS) retinal feature embeddings with tabular clinical covariates (age, sex, systolic/diastolic blood pressure, BMI, diabetes, and smoking status).
+- **Dual-Eye Neural Network**: EfficientNet-B4 encoder shared by both eyes (OD + OS), fused with **age and sex only** (the network's metadata branch has two inputs). Blood pressure, BMI, diabetes, smoking and family history are *not* network inputs; they feed the separate, rule-based risk-factor burden index.
 - **Vascular Morphometrics Suite**:
   - **Minkowski-Bouligand Fractal Dimension ($D_f$)**: Quantifies retinal vascular branching complexity via box-counting algorithm.
   - **Arc-to-Chord Vessel Tortuosity**: Measures vascular elongation and hydrostatic hemodynamic stress.
   - **Bifurcation Geometry**: Verifies biofluidic compliance according to Murray’s minimum work law ($d_0^3 = d_1^3 + d_2^3$).
-- **Interactive Multi-Layer Clinical Viewer**: Allows clinicians to inspect segmented vessels, optic disc/cup contours, segmented lesions, and task-specific **GradCAM** attention maps.
+- **Interactive Multi-Layer Clinical Viewer**: Allows clinicians to inspect segmented vessels, optic disc/cup contours, segmented lesions, and **GradCAM** heatmaps for the heart and kidney outputs of each eye (computed with the patient's real other eye, age and sex).
 - **One-Click Clinical Dossier Export**: Formatted printable PDF diagnostic report complete with patient demographics, biomarker matrix, and physician sign-off block.
 
 ---
@@ -53,7 +53,7 @@ ocuscan/
 │   │   ├── glaucoma_assessor.py      # CDR & ISNT glaucoma evaluator
 │   │   └── hypertensive_grader.py    # Keith-Wagener-Barker hypertension grader
 │   ├── model/
-│   │   ├── model_config.json         # EfficientNet-B4 metadata & AUC benchmarks
+│   │   ├── model_config.json         # Training input size, preprocessing, reported (unverified) AUCs
 │   │   └── ocuscan_best.pth          # PyTorch trained model weights
 │   ├── morphometrics/
 │   │   ├── bifurcation.py            # Branching geometry & Murray's Law
@@ -198,6 +198,9 @@ The backend tests use the bundled sample images. The "DR" samples are the health
 - **ICD-10 codes** are suggestions. Diabetic retinopathy codes (E10/E11.3x) are only given when the patient is recorded as diabetic and the diabetes type is known.
 - **No confidence percentages** are shown for the rule-based grades: none of them comes from a calibrated model.
 - Lesion, optic disc and image-quality checks are classical image processing. They should be replaced by trained, validated models before any clinical use.
+- **Systemic risk** has two separate parts. The displayed 0-100 score is a *risk-factor burden index*: a transparent, rule-based count of recorded risk factors, with each factor listed. It is not a 10-year risk. The neural network's raw output is shown next to it as an uncalibrated research output and does not affect triage.
+- **Model metrics are unverified.** The AUCs in `model_config.json` (heart 0.907, kidney 0.865) came with the weights; the training data, label definitions and evaluation split are not in this repo. Measure them on your own labelled data with `python tools/evaluate_model.py labels.csv` (see the script's header for the CSV format).
+- The network runs at its training resolution (256 px, read from `model_config.json`).
 
 ---
 

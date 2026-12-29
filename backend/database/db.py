@@ -105,7 +105,7 @@ def seed_demo_cases(cursor):
             "total_lesions": 14,
             "fractal_dimension": 1.372,
             "mean_tortuosity": 1.134,
-            "summary": "Moderate NPDR with arteriolar narrowing and elevated 10-year CVD stress."
+            "summary": "Moderate NPDR with a high cardiovascular risk-factor burden."
         },
         {
             "patient_id": "OCU-2026-7203",
@@ -169,7 +169,7 @@ def seed_demo_cases(cursor):
             "htn_avr": 0.49,
             "htn_urgency": "Prompt (24-48 hours)",
             "heart_risk_score": 88.7,
-            "heart_risk_label": "CRITICAL",
+            "heart_risk_label": "HIGH",
             "kidney_risk_score": 79.1,
             "kidney_risk_label": "HIGH",
             "total_lesions": 38,
@@ -191,12 +191,14 @@ def seed_demo_cases(cursor):
                 "heart_risk": {
                     "score": case["heart_risk_score"],
                     "label": case["heart_risk_label"],
-                    "explanation": f"Calculated 10-year microvascular stress index based on caliber variation and EHR covariates."
+                    "score_type": "risk_factor_burden",
+                    "explanation": "Demo record. Risk-factor burden index (rule-based count of recorded risk factors); not a 10-year risk."
                 },
                 "kidney_risk": {
                     "score": case["kidney_risk_score"],
                     "label": case["kidney_risk_label"],
-                    "explanation": f"Microvascular rarefaction assessment correlates with renal filtration benchmark."
+                    "score_type": "risk_factor_burden",
+                    "explanation": "Demo record. Risk-factor burden index (rule-based count of recorded risk factors)."
                 }
             },
             "ophthalmic_diagnoses": {
