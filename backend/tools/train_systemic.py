@@ -29,6 +29,12 @@ Retinal features (both eyes averaged per patient):
               Slow (about 3 s per photo on a CPU); add --measures to use them.
 
 Datasets
+  --cimt DIR       China-Fundus-CIMT (figshare 10.6084/m9.figshare.27907056,
+                   CC0): data_info.json plus the photo folder. Target:
+                   cimt_thick (carotid intima-media thickness 0.9 mm or
+                   more, a marker of atherosclerosis). Clinical: age, sex.
+                   Its official test split (group 3) is also scored with
+                   models trained on the other patients.
   --mbrset DIR     mBRSET (PhysioNet, credentialed): labels_mbrset.csv plus
                    the images folder. Targets: acute_myocardial_infarction,
                    nephropathy, vascular_disease, systemic_hypertension.
@@ -117,6 +123,32 @@ def load_mbrset(root: str) -> List[Dict]:
                          **{k: _num(r.get(k)) for k in set(MBRSET_TARGETS + MBRSET_CLINICAL)}})
     if not rows:
         raise SystemExit("no readable images found; check the folder layout")
+    return rows
+
+
+def load_cimt(root: str) -> List[Dict]:
+    info = os.path.join(root, "data_info.json")
+    if not os.path.isfile(info):
+        raise SystemExit(f"data_info.json not found in {root}")
+    with open(info) as f:
+        meta = json.load(f)
+    index: Dict[str, str] = {}
+    for dirpath, _, files in os.walk(root):
+        for name in files:
+            if name.lower().endswith((".png", ".jpg", ".jpeg")):
+                index[os.path.splitext(name)[0]] = os.path.join(dirpath, name)
+    rows = []
+    for pid, m in meta.items():
+        for eye, key in (("right", "right_eye"), ("left", "left_eye")):
+            path = index.get(os.path.splitext(str(m.get(key, "")))[0])
+            if not path:
+                continue
+            rows.append({"patient_id": str(pid), "image": path, "eye": eye,
+                         "age": _num(m.get("True_age")), "sex": _num(m.get("gender")),
+                         "cimt_mm": _num(m.get("thickness")), "cimt_thick": _num(m.get("label")),
+                         "split": {1: "train", 2: "validation", 3: "test"}.get(m.get("group"), "train")})
+    if not rows:
+        raise SystemExit("no photos found next to data_info.json; unzip the photo archive there")
     return rows
 
 
@@ -365,6 +397,18 @@ def run(rows: List[Dict], targets: Sequence[str], clinical: Sequence[str], out: 
                 w.writerow([pid, yy, round(float(a), 5), round(float(b), 5)])
         print(f"{target}: n={len(y)} pos={pos} AUC clinical {entry['clinical']['auc']} "
               f"combined {entry['combined']['auc']} gain {entry['auc_gain']} {entry['auc_gain_95ci']}")
+        # Official test split, if the dataset has one: train on everyone else.
+        splits = np.array([r.get("split", "") for r in first])[keep]
+        if (splits == "test").sum() >= 20 and feats is not None:
+            from sklearn.metrics import roc_auc_score
+            te, tr = splits == "test", splits != "test"
+            Xr_all = np.concatenate([Xc, feats[keep]], axis=1)
+            mc = _pipeline(len(clin), 0, 0, n_pca, seed).fit(Xc[tr], y[tr])
+            mr = _pipeline(len(clin), n_embed, n_meas, n_pca, seed).fit(Xr_all[tr], y[tr])
+            pc, pr = mc.predict_proba(Xc[te])[:, 1], mr.predict_proba(Xr_all[te])[:, 1]
+            if len(np.unique(y[te])) == 2:
+                entry["official_test_split"] = {"n": int(te.sum()), "positives": int(y[te].sum()),
+                                                **compare(y[te], pc, pr, n_boot, seed)}
         if save and feats is not None:
             import joblib
             final = _pipeline(len(clin), n_embed, n_meas, n_pca, seed).fit(
@@ -397,6 +441,14 @@ def markdown(report: Dict) -> str:
                      f"({e['auc_gain_95ci'][0]:+.3f} to {e['auc_gain_95ci'][1]:+.3f}) | "
                      f"{e.get('permutation_test', {}).get('p_value', 'not run')} | "
                      f"{'yes' if e['retina_adds_value'] else 'not tested' if e['retina_adds_value'] is None else 'not shown'} |")
+    for t, e in report["targets"].items():
+        ts = e.get("official_test_split")
+        if ts:
+            lines.append("")
+            lines.append(f"Official test split for {t} ({ts['n']} patients, {ts['positives']} positive): "
+                         f"AUC clinical only {ts['clinical']['auc']} ({ts['clinical']['auc_95ci'][0]}-{ts['clinical']['auc_95ci'][1]}), "
+                         f"clinical + retina {ts['combined']['auc']} ({ts['combined']['auc_95ci'][0]}-{ts['combined']['auc_95ci'][1]}), "
+                         f"gain {ts['auc_gain']:+.3f} ({ts['auc_gain_95ci'][0]:+.3f} to {ts['auc_gain_95ci'][1]:+.3f}).")
     return "\n".join(lines) + "\n"
 
 
@@ -404,6 +456,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--mbrset")
+    src.add_argument("--cimt")
     src.add_argument("--manifest")
     ap.add_argument("--targets", help="comma-separated 0/1 target columns (manifest)")
     ap.add_argument("--clinical", help="comma-separated clinical columns (manifest)", default="age,sex")
@@ -423,7 +476,9 @@ def main(argv=None):
     if 0 < a.permutations < 39:
         print(f"Warning: with {a.permutations} permutations the smallest possible p-value is "
               f"{1 / (a.permutations + 1):.3f}, so no target can reach p < 0.05. Use 39 or more.")
-    if a.mbrset:
+    if a.cimt:
+        rows, targets, clinical = load_cimt(a.cimt), ["cimt_thick"], ["age", "sex"]
+    elif a.mbrset:
         rows, targets, clinical = load_mbrset(a.mbrset), (a.targets.split(",") if a.targets else MBRSET_TARGETS), MBRSET_CLINICAL
     else:
         if not a.targets:
@@ -433,7 +488,7 @@ def main(argv=None):
     print(f"{len(rows)} photos from {len({r['patient_id'] for r in rows})} patients")
     report = run(rows, targets, clinical, a.out, not a.no_embed, a.measures, a.folds, a.repeats, a.pca,
                  a.bootstrap, a.seed, a.save, a.min_positives, a.permutations,
-                 "mBRSET" if a.mbrset else os.path.basename(a.manifest))
+                 "China-Fundus-CIMT" if a.cimt else "mBRSET" if a.mbrset else os.path.basename(a.manifest))
     print("\n" + markdown(report))
 
 

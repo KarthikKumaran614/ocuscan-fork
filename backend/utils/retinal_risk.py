@@ -22,7 +22,7 @@ MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 # Which report section each trainable target belongs to.
 TARGET_SECTION = {
     "acute_myocardial_infarction": "heart", "incident_cvd": "heart", "cvd": "heart", "mace": "heart",
-    "vascular_disease": "heart",
+    "vascular_disease": "heart", "cimt_thick": "heart",
     "nephropathy": "kidney", "ckd": "kidney", "incident_ckd": "kidney", "egfr_below_60": "kidney",
 }
 
@@ -31,6 +31,7 @@ TARGET_LABEL = {
     "vascular_disease": "vascular disease",
     "nephropathy": "diabetic kidney disease",
     "systemic_hypertension": "high blood pressure",
+    "cimt_thick": "a thickened carotid artery wall (CIMT 0.9 mm or more)",
 }
 
 

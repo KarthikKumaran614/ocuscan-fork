@@ -101,3 +101,21 @@ def test_form_mapping():
     assert x == {"age": 55.0, "sex": 0.0, "smoking": 1.0, "obesity": 0.0, "systemic_hypertension": None,
                  "alcohol_consumption": 1.0}
     assert form_to_inputs(55, "other", None, "", None, False)["sex"] is None
+
+
+def test_cimt_loader(tmp_path):
+    import json
+    (tmp_path / "photos").mkdir()
+    meta = {}
+    for i, group in enumerate([1, 1, 3]):
+        pid = str(1000 + i)
+        meta[pid] = {"gender": i % 2, "thickness": 0.8 + 0.1 * i, "label": int(0.8 + 0.1 * i >= 0.9), "group": group,
+                     "True_age": 50 + i, "right_eye": f"{pid}_R.png", "left_eye": f"{pid}_L.png"}
+        for side in ("R", "L"):
+            cv2.imwrite(str(tmp_path / "photos" / f"{pid}_{side}.jpg"), np.zeros((8, 8, 3), np.uint8))
+    (tmp_path / "data_info.json").write_text(json.dumps(meta))
+    rows = ts.load_cimt(str(tmp_path))
+    assert len(rows) == 6  # .png names in the json resolve to the converted .jpg photos
+    first = {r["patient_id"]: r for r in rows}
+    assert first["1002"]["split"] == "test" and first["1002"]["cimt_thick"] == 1.0
+    assert first["1000"]["age"] == 50 and first["1000"]["cimt_thick"] == 0.0
