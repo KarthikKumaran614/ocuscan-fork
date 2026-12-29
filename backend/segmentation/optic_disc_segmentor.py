@@ -15,6 +15,7 @@ Usage:
     result = segmentor.segment(image_bytes)
 """
 
+import os
 import torch
 import numpy as np
 import cv2
@@ -23,8 +24,9 @@ import io
 from PIL import Image
 from scipy import ndimage
 
-from .preprocessing import RetinalPreprocessor
+from .preprocessing import RetinalPreprocessor, expected_disc_fraction
 from .models.optic_disc_model import OpticDiscDeepLab
+from .models.disc_cup import DEFAULT_CONFIG as DISC_CUP_DEFAULTS, load_sidecar, build_disc_cup_model, predict_disc_cup
 
 
 class OpticDiscSegmentor:
@@ -61,23 +63,30 @@ class OpticDiscSegmentor:
         self.preprocessor = RetinalPreprocessor()
         self.model = None
         self.use_deep_learning = False
+        self.model_type = "classical"
+        self.cfg = None
+        self.model_info = {"method": "classical", "weights": None}
 
-        if model_path is not None:
+        if model_path is not None and os.path.exists(model_path):
             try:
-                self.model = OpticDiscDeepLab(
-                    num_classes=3, pretrained_backbone=False
-                ).to(self.device)
-                self.model.load_state_dict(
-                    torch.load(model_path, map_location=self.device)
-                )
+                cfg = load_sidecar(model_path, {**DISC_CUP_DEFAULTS, "type": "deeplab"})
+                if cfg.get("type") == "disc_cup_roi_unet":
+                    self.model = build_disc_cup_model(cfg).to(self.device)
+                else:
+                    self.model = OpticDiscDeepLab(num_classes=3, pretrained_backbone=False).to(self.device)
+                self.model.load_state_dict(torch.load(model_path, map_location=self.device, weights_only=True))
                 self.model.eval()
                 self.use_deep_learning = True
-                print("[OK] Optic Disc DeepLabV3+ model loaded successfully")
-            except FileNotFoundError:
-                print("[WARN] Optic disc model not found, using classical fallback")
-                self.use_deep_learning = False
+                self.model_type = cfg["type"]
+                self.cfg = cfg
+                self.model_info = {"method": self.model_type, "weights": os.path.basename(model_path),
+                                   **{k: cfg[k] for k in ("trained_on", "test_metrics") if k in cfg}}
+                print(f"[OK] Optic disc model loaded ({self.model_type}, {os.path.basename(model_path)})")
+            except Exception as e:
+                print(f"[WARN] Optic disc model could not be loaded ({e}); using classical method")
+                self.model, self.use_deep_learning, self.model_type = None, False, "classical"
         else:
-            print("[INFO] No optic disc model provided, using classical method")
+            print("[INFO] No trained optic disc model found; using classical method")
 
     def segment(self, image_bytes: bytes) -> dict:
         """
@@ -114,14 +123,22 @@ class OpticDiscSegmentor:
 
         fovea_center = None
         failure_reason = None
-        if self.use_deep_learning:
+        if self.model_type == "disc_cup_roi_unet":
+            cls = self._predict_roi_unet(canvas_bgr, fov)
+            disc_mask, cup_mask = cls["disc_mask"], cls["cup_mask"]
+            disc_found = cls["disc_found"]
+            cdr_measurable = cls["cdr_measurable"]
+            failure_reason = cls["reason"]
+            disc_center = cls["disc_center"]
+            expected_dd = cls["expected_diameter"]
+        elif self.use_deep_learning:
             disc_mask, cup_mask = self._predict_deeplab(prep['processed'])
             disc_found = disc_mask.sum() > 0
             cdr_measurable = disc_found and cup_mask.sum() > 0
             disc_mask = disc_mask * fov
             cup_mask = (cup_mask * fov) & disc_mask
             disc_center = self._find_centroid(disc_mask)
-            expected_dd = self.preprocessor.fov_geometry(fov)["diameter"] / 7.0
+            expected_dd = self.preprocessor.fov_geometry(fov)["diameter"] * expected_disc_fraction()
         else:
             cls = self._predict_classical(canvas_bgr, fov)
             disc_mask, cup_mask = cls["disc_mask"], cls["cup_mask"]
@@ -204,6 +221,7 @@ class OpticDiscSegmentor:
             'disc_mask_b64': disc_mask_b64,
             'cup_mask_b64': cup_mask_b64,
             'scale_info': si,
+            'method': self.model_type,
         }
 
     def _predict_deeplab(self, processed: np.ndarray) -> tuple:
@@ -228,6 +246,39 @@ class OpticDiscSegmentor:
     DISC_DIAMETER_RANGE = (0.55, 1.7)
     MIN_DISC_AXIS_RATIO = 0.6
     MIN_DISC_PROMINENCE = 2.5  # robust SDs brighter than the retina
+
+    def _predict_roi_unet(self, canvas_bgr: np.ndarray, fov_mask: np.ndarray) -> dict:
+        """Trained model: locate the disc classically, then segment disc and cup in a crop around it."""
+        h, w = canvas_bgr.shape[:2]
+        empty = np.zeros((h, w), dtype=np.uint8)
+        out = {"disc_mask": empty, "cup_mask": empty.copy(), "disc_found": False, "cdr_measurable": False,
+               "reason": None, "disc_center": None, "expected_diameter": None}
+        loc = self.preprocessor.locate_optic_disc(canvas_bgr, fov_mask)
+        dd = loc["expected_diameter"]
+        out["expected_diameter"] = dd
+        if loc["prominence"] < self.MIN_DISC_PROMINENCE:
+            out["reason"] = "No optic disc visible (no bright disc-sized region)."
+            return out
+        pred = predict_disc_cup(self.model, self.cfg, canvas_bgr, loc["center"], dd, self.device)
+        disc = pred["disc"] & fov_mask.astype(np.uint8)
+        if disc.sum() == 0:
+            out["reason"] = "Model found no optic disc in the region."
+            return out
+        ys, xs = np.nonzero(disc)
+        eq = 2.0 * np.sqrt(len(xs) / np.pi)
+        lo, hi = self.DISC_DIAMETER_RANGE
+        if not (lo * dd <= eq <= hi * dd):
+            out["reason"] = f"Detected disc size implausible ({eq / dd:.2f} x expected)."
+            return out
+        out.update(disc_mask=disc, disc_found=True, disc_center=self._find_centroid(disc),
+                   expected_diameter=float(ys.max() - ys.min() + 1))
+        cup = pred["cup"] & disc
+        ratio = cup.sum() / max(disc.sum(), 1)
+        if not (0.02 <= ratio <= 0.9):
+            out["reason"] = "Optic cup size implausible."
+            return out
+        out.update(cup_mask=cup, cdr_measurable=True)
+        return out
 
     def _predict_classical(self, canvas_bgr: np.ndarray,
                            fov_mask: np.ndarray) -> dict:

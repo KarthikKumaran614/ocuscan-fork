@@ -202,6 +202,28 @@ The backend tests use the bundled sample images. The "DR" samples are the health
 - **Model metrics are unverified.** The AUCs in `model_config.json` (heart 0.907, kidney 0.865) came with the weights; the training data, label definitions and evaluation split are not in this repo. Measure them on your own labelled data with `python tools/evaluate_model.py labels.csv` (see the script's header for the CSV format).
 - The network runs at its training resolution (256 px, read from `model_config.json`).
 
+- **Both eyes are analysed.** Each eye gets its own segmentation, lesion count, disc measurement, artery/vein ratio and grades (`per_eye` in the API response). The patient-level result follows the worse eye, as the ICDR scale specifies, and ICD-10 codes carry the eye digit (1 right, 2 left, 3 both). The report warns if a photo looks like the other eye (optic disc on the wrong side) or if the same eye was uploaded twice.
+- **Artery-to-vein ratio (AVR)** is measured, not estimated from tortuosity. Vessels are sampled where they cross circles 0.5-1 disc diameters from the disc edge ("zone B"). Each vessel's width is read from the photo's brightness profile, arteries and veins are told apart by colour and width, and the revised Knudtson formulas give CRAE, CRVE and AVR. It is classical and unvalidated, so it reports how many vessels it used and withholds the ratio when there are too few. Papilloedema and AV nicking are not detected, and the report says so.
+- **Units.** Sizes are given in micrometres or millimetres using the camera's field of view (default 45°, about 288 µm of retina per degree). Set `OCUSCAN_CAMERA_FOV_DEG` if your camera differs (e.g. 30 for a 30° camera). This scale is approximate (±10-15%, depending on the eye's refraction).
+- **No hidden defaults.** A value that could not be measured is reported as "Not measurable", and the reason appears in the report's warnings.
+
+## Trained Segmentation Models (optional)
+
+By default vessels are found with a Frangi filter, and the optic disc and cup with classical image processing. If trained weights exist in `backend/model/`, the app uses them automatically. `/health` and every report say which method ran.
+
+| File | Trained with | Data |
+| :--- | :--- | :--- |
+| `vessel_unet.pth` + `.json` | `tools/train_vessel_unet.py` | [FIVES](https://doi.org/10.1038/s41597-022-01564-3): 800 photos with vessel masks |
+| `disc_cup_unet.pth` + `.json` | `tools/train_disc_cup.py` | [PAPILA](https://doi.org/10.1038/s41597-022-01388-1): 488 photos with disc/cup contours from two experts |
+
+```bash
+cd backend
+python tools/train_vessel_unet.py --fives /path/to/FIVES --iters 3000
+python tools/train_disc_cup.py --papila /path/to/PAPILA --iters 2000
+```
+
+Each script tests on the dataset's held-out split, through the same code path the app uses, and next to the classical method. The scores are saved in the `.json` file beside the weights. On a CPU, expect 20-40 minutes per model; a Kaggle GPU notebook takes a few minutes.
+
 ---
 
 ## Pitch Presentation Shortcuts

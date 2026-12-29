@@ -10,6 +10,23 @@ import cv2
 import numpy as np
 from PIL import Image
 import io
+import os
+
+MEAN_DISC_DIAMETER_MM = 1.8   # typical optic disc diameter
+UM_PER_DEGREE = 288.0         # retinal distance per degree of visual angle
+
+
+def camera_fov_degrees() -> float:
+    """Camera field of view in degrees (OCUSCAN_CAMERA_FOV_DEG, default 45)."""
+    try:
+        return float(os.environ.get("OCUSCAN_CAMERA_FOV_DEG", "45"))
+    except ValueError:
+        return 45.0
+
+
+def expected_disc_fraction() -> float:
+    """Typical disc diameter as a fraction of the FOV diameter (about 1/7 at 45 degrees, 1/4.8 at 30)."""
+    return MEAN_DISC_DIAMETER_MM * 1000.0 / (camera_fov_degrees() * UM_PER_DEGREE)
 
 
 class RetinalPreprocessor:
@@ -119,7 +136,7 @@ class RetinalPreprocessor:
         in robust standard deviations). Low prominence = disc not visible.
         """
         geo = RetinalPreprocessor.fov_geometry(fov_mask)
-        dd = geo["diameter"] / 7.0
+        dd = geo["diameter"] * expected_disc_fraction()
         # Red and green both peak at the disc; blue is mostly noise.
         lum = (0.5 * image_bgr[:, :, 2].astype(np.float32) +
                0.5 * image_bgr[:, :, 1].astype(np.float32))

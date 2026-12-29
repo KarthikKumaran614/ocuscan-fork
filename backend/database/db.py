@@ -335,18 +335,17 @@ def save_diagnostic_report(payload):
     cdr = glaucoma.get("cup_to_disc_ratio")
     vcdr = glaucoma.get("vertical_cup_to_disc_ratio")
     avr = htn.get("estimated_avr_ratio")
-    fractal = 1.42
-    tortuosity = 1.05
+    # Mean of the two eyes' values, or NULL if neither could be measured
+    # (previously a parse failure silently stored 1.42 / 1.05).
+    def mean_of(param_prefix):
+        for bm in payload.get("biomarkers", []):
+            if bm.get("parameter", "").startswith(param_prefix):
+                vals = [v for v in (bm.get("value_left"), bm.get("value_right")) if isinstance(v, (int, float))]
+                return round(sum(vals) / len(vals), 4) if vals else None
+        return None
 
-    for bm in payload.get("biomarkers", []):
-        param = bm.get("parameter", "")
-        try:
-            if "Fractal" in param:
-                fractal = float(bm.get("value", 1.42))
-            elif "Tortuosity" in param:
-                tortuosity = float(bm.get("value", 1.05))
-        except (ValueError, TypeError):
-            pass
+    fractal = mean_of("Vascular Fractal")
+    tortuosity = mean_of("Mean Vessel Tortuosity")
 
     cursor.execute("""
     INSERT INTO diagnostic_reports (

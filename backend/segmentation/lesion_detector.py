@@ -3,7 +3,7 @@ import cv2
 import base64
 from typing import Dict, Any, Tuple, Optional
 
-from .preprocessing import RetinalPreprocessor
+from .preprocessing import RetinalPreprocessor, expected_disc_fraction
 
 
 class LesionDetector:
@@ -90,7 +90,7 @@ class LesionDetector:
             return self._empty_result()
         s2 = (D / self.REF_FOV_DIAMETER) ** 2  # area scale
 
-        dd = disc_diameter or D / 7.0
+        dd = disc_diameter or D * expected_disc_fraction()
         if disc_center is None:
             loc = self.pre.locate_optic_disc(image_bgr, fov)
             disc_center = loc["center"] if loc["prominence"] >= 2.5 else None

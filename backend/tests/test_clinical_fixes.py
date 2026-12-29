@@ -246,8 +246,9 @@ def test_api_glaucoma_uses_measured_ratio(client):
     r = _post(client, _png(_read("sample_normal_left.png")), _png(_read("sample_normal_right.png")))
     g = r.json()["ophthalmic_diagnoses"]["glaucoma"]
     assert g["vertical_cup_to_disc_ratio"] is not None and g["vertical_cup_to_disc_ratio"] != 0.40
-    shown = next(b for b in r.json()["biomarkers"] if b["parameter"].startswith("Vertical"))
-    assert float(shown["value"]) == pytest.approx(g["vertical_cup_to_disc_ratio"], abs=0.01)
+    shown = next(b for b in r.json()["biomarkers"] if b["parameter"].startswith("Vertical CDR"))
+    assert shown["value_left"] == pytest.approx(g["per_eye"]["left"]["vertical_cup_to_disc_ratio"], abs=0.001)
+    assert shown["value_right"] == pytest.approx(g["per_eye"]["right"]["vertical_cup_to_disc_ratio"], abs=0.001)
 
 
 def test_api_systemic_risk_is_labelled_and_does_not_escalate_alone(client):
