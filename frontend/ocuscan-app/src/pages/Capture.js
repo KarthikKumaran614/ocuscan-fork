@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { validateScanImage } from '../services/api';
 import ClinicalNavbar from '../components/ClinicalNavbar';
 import './Pages.css';
 
@@ -17,19 +17,7 @@ function Capture() {
   const rightInputRef = useRef(null);
 
   const validateImage = async (file) => {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const response = await axios.post(
-        'http://127.0.0.1:8000/validate-image',
-        formData
-      );
-      return response.data;
-    } catch (error) {
-      // Fallback client validation if backend is waking up
-      return { valid: true, reason: 'Valid Optical Resolution (Client Verified)' };
-    }
+    return await validateScanImage(file);
   };
 
   const handleImageSelect = async (file, side) => {

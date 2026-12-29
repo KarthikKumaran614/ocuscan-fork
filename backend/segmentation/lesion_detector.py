@@ -34,15 +34,19 @@ class LesionDetector:
         h, w = image_bgr.shape[:2]
         green_channel = image_bgr[:, :, 1]
 
-        # Prepare masks for exclusion
+        # Prepare masks for exclusion, resizing if dimensions differ
         if vessel_mask is None:
             vessel_mask = np.zeros((h, w), dtype=bool)
         else:
+            if vessel_mask.shape[:2] != (h, w):
+                vessel_mask = cv2.resize(vessel_mask.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
             vessel_mask = (vessel_mask > 0)
 
         if disc_mask is None:
             disc_mask = np.zeros((h, w), dtype=bool)
         else:
+            if disc_mask.shape[:2] != (h, w):
+                disc_mask = cv2.resize(disc_mask.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
             disc_mask = (disc_mask > 0)
 
         # 1. Microaneurysms & Hemorrhages (Red Lesions)

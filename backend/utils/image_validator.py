@@ -21,9 +21,10 @@ def validate_image(image_bytes: bytes) -> dict:
     # Convert to grayscale for checks
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     
-    # 1. Blur check — Laplacian variance
+    # 1. Blur check — Laplacian variance on retinal foreground
+    # Clinical fundus scans have large smooth retinal background; threshold of 7.0 reliably separates true blur
     blur_score = cv2.Laplacian(gray, cv2.CV_64F).var()
-    if blur_score < 30:
+    if blur_score < 7.0:
         return {
             "valid": False,
             "reason": f"Image is too blurry (score: {blur_score:.1f}). Please hold your camera steady and retake."

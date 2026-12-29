@@ -3,7 +3,8 @@
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/AI-PyTorch%20%7C%20EfficientNet--B4-EE4C2C?logo=pytorch)](https://pytorch.org/)
 [![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?logo=react)](https://react.dev/)
-[![Compliance](https://img.shields.io/badge/Clinical-ETDRS%20%7C%20KWB%20%7C%20ISNT-10B981)](#clinical-specifications)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![Compliance](https://img.shields.io/badge/Clinical-ETDRS%20%7C%20KWB%20%7C%20ISNT-10B981)](#clinical-references)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **OcuScan** is an AI-powered ophthalmic and systemic clinical screening workstation. By analyzing bilateral non-mydriatic fundus images alongside patient electronic health records (EHR), OcuScan screens for **5 major ocular and systemic pathologies in under 60 seconds**.
@@ -38,9 +39,15 @@
 
 ```
 ocuscan/
+├── docker-compose.yml                # Multi-container orchestration (Backend + Frontend)
+├── run_all.bat                       # Windows one-click launcher (local dev)
 ├── backend/
+│   ├── Dockerfile                    # Python 3.11 + PyTorch CPU + FastAPI image
+│   ├── requirements.txt              # Python dependencies
 │   ├── api/
 │   │   └── main.py                   # FastAPI server & pipeline orchestrator
+│   ├── database/
+│   │   └── db.py                     # SQLite clinical history & auto-seeding
 │   ├── diagnosis/
 │   │   ├── dr_grader.py              # ETDRS Diabetic Retinopathy grader
 │   │   ├── glaucoma_assessor.py      # CDR & ISNT glaucoma evaluator
@@ -62,33 +69,112 @@ ocuscan/
 │       └── predictor.py              # Multimodal inference & GradCAM generator
 └── frontend/
     └── ocuscan-app/                  # React 19 Clinical Workstation Dashboard
+        ├── Dockerfile                # Multi-stage Node 20 build + Nginx server
+        ├── nginx.conf                # Nginx reverse proxy & SPA routing config
         ├── public/samples/           # Pitch demo retinal fundus cases
         └── src/
             ├── components/           # ClinicalNavbar & UI components
-            └── pages/                # Landing, Capture, Form, Analysing, Results
+            ├── services/             # Backend API client
+            └── pages/                # Landing, Capture, Analysing, Results, History
 ```
 
 ---
 
-## Quick Start (Local Setup)
+## Getting Started (For Teammates)
 
-### 1. Backend Server (FastAPI)
+### 1. Clone the Repository
+
+Open a terminal (PowerShell, Command Prompt, or Mac/Linux Terminal) and run:
+
+```bash
+git clone https://github.com/KishoreKalkin7/ocuscan.git
+cd ocuscan
+```
+
+---
+
+### Option A: Run with Docker (Recommended — No Python/Node Setup Needed)
+
+This project includes a complete Docker setup (`docker-compose.yml`, `backend/Dockerfile`, and `frontend/ocuscan-app/Dockerfile`). Using Docker is the easiest way to run OcuScan because it automatically installs Python, PyTorch, OpenCV, Node.js, and Nginx inside isolated containers so everything works identically on any laptop.
+
+#### Step 1: Install & Start Docker Desktop
+1. Download and install **Docker Desktop** from [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/).
+2. Open **Docker Desktop** and wait until the bottom-left status indicator says **Engine running** (green).
+   - *Windows note:* If Docker asks you to enable WSL 2, follow its prompt and restart your PC if requested.
+
+#### Step 2: Build & Run the Containers
+From the root `ocuscan/` folder, run:
+
+```bash
+docker compose up --build
+```
+
+> **Note:** The first build takes a few minutes because it downloads the base images, PyTorch (CPU), and npm packages. Subsequent starts will be much faster.
+>
+> To run in the background instead of keeping the terminal occupied, add `-d`:
+> ```bash
+> docker compose up -d --build
+> ```
+
+#### Step 3: Open the App
+Once both containers are running:
+- **Frontend (OcuScan Workstation):** `http://localhost:3000`
+- **Backend API & Swagger Docs:** `http://127.0.0.1:8000/docs`
+
+> **How Docker connects everything:**
+> - The `backend` container runs FastAPI on port `8000` and saves the SQLite database to `./backend/database/ocuscan.db` via a mounted volume (so your patient history persists even if you restart the container).
+> - The `frontend` container builds the React app and serves it via Nginx on port `3000`, automatically proxying `/api/`, `/predict`, and `/validate-image` requests to the backend container.
+
+#### Useful Docker Commands
+- **Stop the app:** Press `Ctrl + C` (or run `docker compose down` if running in background with `-d`).
+- **Start again later (without rebuilding):** `docker compose up`
+- **Rebuild after pulling new code from GitHub:** `docker compose up --build`
+- **View live logs (when running with `-d`):** `docker compose logs -f`
+
+---
+
+### Option B: Run Locally Without Docker (Manual Setup)
+
+If you prefer running Python and Node.js directly on your machine:
+
+**Prerequisites:**
+- **Python 3.11+**
+- **Node.js 18+ / 20+**
+
+#### 1. First-Time Backend Setup (FastAPI)
 ```bash
 cd backend
-# Activate virtual environment
-.\venv\Scripts\activate
 
-# Start API with live reloading
+# Create virtual environment
+python -m venv venv
+
+# Activate virtual environment
+# On Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# On Windows (CMD):
+venv\Scripts\activate.bat
+# On macOS / Linux:
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Start API server
 uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
-Backend will be live at `http://127.0.0.1:8000` (Interactive Swagger docs at `http://127.0.0.1:8000/docs`).
+Backend will be live at `http://127.0.0.1:8000` (Swagger docs at `http://127.0.0.1:8000/docs`).
 
-### 2. Frontend Workstation (React)
+#### 2. First-Time Frontend Setup (React)
+Open a second terminal:
 ```bash
 cd frontend/ocuscan-app
+npm install
 npm start
 ```
 Frontend will be live at `http://localhost:3000`.
+
+#### Windows One-Click Launch (After First-Time Setup)
+Once `backend/venv` and `frontend/ocuscan-app/node_modules` are installed, Windows users can simply double-click `run_all.bat` in the project root to start both servers at once.
 
 ---
 

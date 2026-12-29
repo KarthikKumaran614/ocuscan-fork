@@ -61,6 +61,9 @@ function Landing() {
               <span>👁 Start Patient Triage</span>
               <span>→</span>
             </button>
+            <button className="btn-outline-glass" onClick={() => navigate('/history')}>
+              📋 Patient Archive
+            </button>
             <button className="btn-outline-glass" onClick={handleLaunchPitchDemo}>
               ⚡ Instant Pitch Demo Case
             </button>

@@ -114,11 +114,12 @@ class VesselSegmentor:
         # Apply FOV mask
         prob_map = prob_map * prep['fov_mask']
 
-        # Binarize
-        binary_mask = (prob_map > threshold).astype(np.uint8)
+        # Binarize with method-appropriate threshold
+        effective_threshold = threshold if self.use_deep_learning else 0.05
+        binary_mask = (prob_map > effective_threshold).astype(np.uint8)
 
         # Post-process: remove small connected components (noise)
-        binary_mask = self._post_process(binary_mask, min_size=50)
+        binary_mask = self._post_process(binary_mask, min_size=30)
 
         # Skeletonize for centerline extraction
         skeleton = skeletonize(binary_mask > 0).astype(np.uint8)
@@ -210,10 +211,15 @@ class VesselSegmentor:
         2. Fill small holes in vessels
         3. Morphological closing for continuity
         """
-        # Remove small objects
-        cleaned = remove_small_objects(
-            binary_mask.astype(bool), min_size=min_size
-        )
+        # Remove small objects (compatible with latest scikit-image)
+        try:
+            cleaned = remove_small_objects(
+                binary_mask.astype(bool), max_size=min_size - 1
+            )
+        except TypeError:
+            cleaned = remove_small_objects(
+                binary_mask.astype(bool), min_size=min_size
+            )
 
         # Morphological closing to connect nearby vessel fragments
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))

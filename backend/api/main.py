@@ -18,6 +18,7 @@ from morphometrics import TortuosityAnalyzer, FractalAnalyzer, BifurcationAnalyz
 from diagnosis.dr_grader import DiabeticRetinopathyGrader
 from diagnosis.glaucoma_assessor import GlaucomaAssessor
 from diagnosis.hypertensive_grader import HypertensiveRetinopathyGrader
+from database import init_db, save_diagnostic_report, get_all_reports, get_report_by_id, delete_report, get_clinical_stats
 
 app = FastAPI(
     title="OcuScan Clinical Diagnostic API",
@@ -49,7 +50,8 @@ bifurcation_analyzer = BifurcationAnalyzer()
 dr_grader = DiabeticRetinopathyGrader()
 glaucoma_assessor = GlaucomaAssessor()
 hypertensive_grader = HypertensiveRetinopathyGrader()
-print("[STARTUP] All engines initialized successfully!")
+init_db()
+print("[STARTUP] All engines & database initialized successfully!")
 
 
 @app.get("/")
@@ -121,15 +123,7 @@ async def predict(
                 content={"error": f"Right Eye: {right_val.get('reason', 'Image rejected during clinical pre-screening')}"}
             )
 
-        # 3. Multimodal Deep Learning Prediction (Heart & Kidney + GradCAM)
-        ai_res = predictor.predict(
-            left_bytes=left_bytes,
-            right_bytes=right_bytes,
-            age=age,
-            gender=gender
-        )
-
-        # 4. Computer Vision, Segmentation & Morphometrics (Primary Left Eye)
+        # 3. Computer Vision, Segmentation & Morphometrics (Primary Left Eye)
         # Decode BGR image for OpenCV processing
         nparr = np.frombuffer(left_bytes, np.uint8)
         img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
@@ -164,6 +158,21 @@ async def predict(
         tort_res = tortuosity_analyzer.analyze(vessel_mask, skeleton)
         fractal_res = fractal_analyzer.analyze(vessel_mask)
         bif_res = bifurcation_analyzer.analyze(vessel_mask, skeleton)
+
+        # 4. Multimodal Deep Learning Prediction (Heart & Kidney + GradCAM)
+        ai_res = predictor.predict(
+            left_bytes=left_bytes,
+            right_bytes=right_bytes,
+            age=age,
+            gender=gender,
+            blood_pressure=blood_pressure,
+            diabetes=diabetes,
+            smoking=smoking,
+            family_history=family_history,
+            lesion_count=lesion_res.get("total_lesion_count", 0),
+            tortuosity=tort_res.get("mean_arc_to_chord_ratio", 1.05),
+            fractal_dim=fractal_res.get("fractal_dimension", 1.42)
+        )
 
         morph_combined = {
             "tortuosity_score": tort_res.get("tortuosity_score", 0.0),
@@ -306,6 +315,13 @@ async def predict(
             }
         }
 
+        # Persist report in clinical database
+        try:
+            report_id = save_diagnostic_report(response_payload)
+            response_payload["metadata"]["report_id"] = report_id
+        except Exception as db_err:
+            print(f"[DATABASE WARNING] Failed to persist report: {db_err}")
+
         return JSONResponse(content=response_payload)
 
     except Exception as e:
@@ -315,3 +331,46 @@ async def predict(
             status_code=500,
             content={"error": f"Internal Diagnostic Pipeline Error: {str(e)}"}
         )
+
+
+@app.get("/api/reports")
+def list_reports(q: str = None):
+    """Retrieve list of patient diagnostic reports from SQLite."""
+    try:
+        reports = get_all_reports(search_query=q)
+        return {"reports": reports, "count": len(reports)}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/api/reports/{report_id}")
+def get_report(report_id: int):
+    """Retrieve full diagnostic JSON for a single report."""
+    try:
+        report = get_report_by_id(report_id)
+        if not report:
+            return JSONResponse(status_code=404, content={"error": "Report not found"})
+        return report
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.delete("/api/reports/{report_id}")
+def remove_report(report_id: int):
+    """Delete a screening report."""
+    try:
+        success = delete_report(report_id)
+        if not success:
+            return JSONResponse(status_code=404, content={"error": "Report not found"})
+        return {"success": True, "message": f"Report {report_id} deleted"}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/api/stats")
+def stats():
+    """Retrieve aggregate screening statistics."""
+    try:
+        return get_clinical_stats()
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})

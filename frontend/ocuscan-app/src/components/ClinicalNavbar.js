@@ -14,10 +14,22 @@ function ClinicalNavbar({ onFastDemo }) {
         </div>
       </div>
 
+      <div className="nav-center-links">
+        <button className="nav-link-btn" onClick={() => navigate('/')}>
+          Overview
+        </button>
+        <button className="nav-link-btn" onClick={() => navigate('/history')}>
+          📋 Patient Archive
+        </button>
+        <button className="nav-link-btn" onClick={() => navigate('/capture')}>
+          + New Triage
+        </button>
+      </div>
+
       <div className="nav-status">
         <div className="status-indicator">
           <span className="pulse-dot"></span>
-          <span>AI Engine: <strong>Active (EfficientNet-B4 + Vision)</strong></span>
+          <span>AI Engine: <strong>Active (EfficientNet-B4 + SQLite)</strong></span>
         </div>
         {onFastDemo && (
           <button

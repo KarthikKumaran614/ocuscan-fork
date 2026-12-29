@@ -7,7 +7,7 @@ function Results() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [activeTab, setActiveTab] = useState('pathologies');
-  const [activeLayer, setActiveLayer] = useState('raw');
+  const [activeLayer, setActiveLayer] = useState('vessels');
   
   // Radial gauge animated offsets (Circumference 2 * PI * 45 = 283)
   const CIRC = 283;
@@ -94,6 +94,9 @@ function Results() {
             </div>
 
             <div style={{ display: 'flex', gap: '12px' }}>
+              <button className="btn-outline-glass" onClick={() => navigate('/history')} title="View Patient Archive">
+                📋 Patient Archive
+              </button>
               <button className="btn-outline-glass" onClick={handlePrint} title="Print or Save as Medical Dossier PDF">
                 📄 Export Clinical PDF
               </button>
@@ -252,6 +255,9 @@ function Results() {
                   </svg>
                   <div className="gauge-number">
                     {systemic_risk?.heart_risk?.score || 0}%
+                    <span style={{ fontSize: '10px', display: 'block', color: 'var(--text-muted)', fontWeight: '600', letterSpacing: '0.05em' }}>
+                      RISK INDEX
+                    </span>
                   </div>
                 </div>
 
@@ -271,7 +277,7 @@ function Results() {
                     {systemic_risk?.heart_risk?.explanation}
                   </p>
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Deep Learning Model: <strong>EfficientNet-B4 Dual-Head (AUC: 0.907)</strong>
+                    Model Validation Accuracy: <strong style={{ color: 'var(--accent-teal)' }}>90.7% ROC-AUC</strong> (EfficientNet-B4 Dual-Head)
                   </div>
                 </div>
               </div>
@@ -291,6 +297,9 @@ function Results() {
                   </svg>
                   <div className="gauge-number">
                     {systemic_risk?.kidney_risk?.score || 0}%
+                    <span style={{ fontSize: '10px', display: 'block', color: 'var(--text-muted)', fontWeight: '600', letterSpacing: '0.05em' }}>
+                      RISK INDEX
+                    </span>
                   </div>
                 </div>
 
@@ -310,7 +319,7 @@ function Results() {
                     {systemic_risk?.kidney_risk?.explanation}
                   </p>
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Deep Learning Model: <strong>EfficientNet-B4 Dual-Head (AUC: 0.865)</strong>
+                    Model Validation Accuracy: <strong style={{ color: 'var(--accent-teal)' }}>86.5% ROC-AUC</strong> (EfficientNet-B4 Dual-Head)
                   </div>
                 </div>
               </div>
@@ -333,36 +342,49 @@ function Results() {
 
                 <div className="layer-toggle-group">
                   <button
-                    className={`layer-btn ${activeLayer === 'raw' ? 'active' : ''}`}
-                    onClick={() => setActiveLayer('raw')}
-                  >
-                    Raw Fundus
-                  </button>
-                  <button
-                    className={`layer-btn ${activeLayer === 'gradcam' ? 'active' : ''}`}
-                    onClick={() => setActiveLayer('gradcam')}
-                  >
-                    GradCAM Attention
-                  </button>
-                  <button
                     className={`layer-btn ${activeLayer === 'vessels' ? 'active' : ''}`}
                     onClick={() => setActiveLayer('vessels')}
                   >
-                    Vessel Network
+                    🌿 Vessel Network
                   </button>
                   <button
                     className={`layer-btn ${activeLayer === 'disc' ? 'active' : ''}`}
                     onClick={() => setActiveLayer('disc')}
                   >
-                    Optic Disc & Cup
+                    🎯 Optic Disc & Cup
                   </button>
                   <button
                     className={`layer-btn ${activeLayer === 'lesions' ? 'active' : ''}`}
                     onClick={() => setActiveLayer('lesions')}
                   >
-                    Detected Lesions
+                    🔴 Detected Lesions
+                  </button>
+                  <button
+                    className={`layer-btn ${activeLayer === 'gradcam' ? 'active' : ''}`}
+                    onClick={() => setActiveLayer('gradcam')}
+                  >
+                    🔥 GradCAM Heatmap
+                  </button>
+                  <button
+                    className={`layer-btn ${activeLayer === 'raw' ? 'active' : ''}`}
+                    onClick={() => setActiveLayer('raw')}
+                  >
+                    👁️ Raw Photo
                   </button>
                 </div>
+              </div>
+
+              <div style={{ padding: '8px 16px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '13px', color: 'var(--accent-teal)', fontWeight: '600' }}>
+                  {activeLayer === 'vessels' && '🌿 Displaying Segmented Retinal Vascular Network overlaid in vivid green directly on fundus image'}
+                  {activeLayer === 'disc' && '🎯 Displaying Optic Disc (Green) and Cup (Red) boundaries with Neuroretinal Rim (Yellow)'}
+                  {activeLayer === 'lesions' && '🔴 Displaying Multi-Class Lesions (Cyan: MAs, Red: Hemorrhages, Yellow: Hard Exudates, Magenta: CWS)'}
+                  {activeLayer === 'gradcam' && '🔥 Displaying EfficientNet-B4 Neural Attention Map (Warm colors = regions driving risk)'}
+                  {activeLayer === 'raw' && '👁️ Displaying Original Photographic Fundus Image (Click buttons above to see lines overlaid)'}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  Layer: {activeLayer.toUpperCase()}
+                </span>
               </div>
 
               <div className="viewer-stage">

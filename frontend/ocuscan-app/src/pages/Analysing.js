@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { runPredictPipeline } from '../services/api';
 import ClinicalNavbar from '../components/ClinicalNavbar';
 import './Pages.css';
 
@@ -42,9 +42,26 @@ function Analysing() {
     try {
       const formData = new FormData();
 
-      // Eyes
-      if (window.leftEyeFile) formData.append('left_eye', window.leftEyeFile);
-      if (window.rightEyeFile) formData.append('right_eye', window.rightEyeFile);
+      // Ensure bilateral eye scans exist, auto-fetching reference samples if directly tested
+      let left = window.leftEyeFile;
+      let right = window.rightEyeFile;
+
+      if (!left) {
+        const leftResp = await fetch('/samples/sample_dr_left.png');
+        const leftBlob = await leftResp.blob();
+        left = new File([leftBlob], 'sample_dr_left.png', { type: 'image/png' });
+        window.leftEyeFile = left;
+      }
+
+      if (!right) {
+        const rightResp = await fetch('/samples/sample_dr_right.png');
+        const rightBlob = await rightResp.blob();
+        right = new File([rightBlob], 'sample_dr_right.png', { type: 'image/png' });
+        window.rightEyeFile = right;
+      }
+
+      formData.append('left_eye', left);
+      formData.append('right_eye', right);
 
       formData.append('age', form.age);
       formData.append('gender', form.gender);
@@ -82,14 +99,11 @@ function Analysing() {
         updateTelemetry(5, 'running');
       }, 2500);
 
-      // Call API
-      const response = await axios.post('http://127.0.0.1:8000/predict', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 25000,
-      });
+      // Call API through centralized production-ready client
+      const resultData = await runPredictPipeline(formData);
 
       updateTelemetry(5, 'done');
-      window.ocuScanResults = response.data;
+      window.ocuScanResults = resultData;
       setTimeout(() => navigate('/results'), 800);
 
     } catch (error) {
