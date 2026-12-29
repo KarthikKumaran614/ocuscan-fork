@@ -104,6 +104,24 @@ function Finding({ title, tone, verdict, perEye, details, onShow, showLabel, def
   );
 }
 
+function RetinalModels({ risk }) {
+  const models = risk?.retinal_models || [];
+  if (!models.length) return null;
+  return (
+    <div className="retinal-models">
+      <h4>From the photos</h4>
+      {models.map((m) => (
+        <p key={m.target} className="small">
+          <strong>{m.probability_percent}%</strong> estimated probability of {m.label}.
+          {' '}Validated on {m.dataset} ({m.n} patients, {m.positives} with {m.label}): AUC {m.auc}
+          {' '}({m.auc_95ci[0]} to {m.auc_95ci[1]}), against {m.clinical_only_auc} from the clinical details alone.
+          {' '}<span className="muted">{m.note}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function ModelOutput({ risk }) {
   if (!risk?.model_output) return null;
   return (
@@ -147,6 +165,7 @@ function HeartPanel({ risk }) {
       {risk.inputs_used?.length > 0 && (
         <p className="small muted">Uses {risk.inputs_used.join(', ')}. {risk.method_reference}.</p>
       )}
+      <RetinalModels risk={risk} />
       <ModelOutput risk={risk} />
     </section>
   );
@@ -182,6 +201,7 @@ function KidneyPanel({ risk }) {
       </ul>
       <p className="small">{risk.explanation}</p>
       {risk.notes?.map((n) => <p key={n} className="small muted">{n} {risk.method_reference}.</p>)}
+      <RetinalModels risk={risk} />
       <ModelOutput risk={risk} />
     </section>
   );

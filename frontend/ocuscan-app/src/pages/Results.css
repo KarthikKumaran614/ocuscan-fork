@@ -505,3 +505,14 @@
     font-size: 48px;
   }
 }
+
+.retinal-models {
+  border-top: 1px solid var(--ink);
+  padding-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.retinal-models h4 {
+  font-size: var(--t-sm);
+}

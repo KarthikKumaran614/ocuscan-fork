@@ -73,3 +73,22 @@ test('the report states research use only', async () => {
   expect(await screen.findByText(/Research use only/)).toBeInTheDocument();
   expect(screen.getByText(/not a medical device/)).toBeInTheDocument();
 });
+
+test('a validated retinal model is shown with its validation, and nothing when there is none', async () => {
+  const { unmount } = render(<MemoryRouter><Results /></MemoryRouter>);
+  await screen.findByText(/Heart and kidney risk/i);
+  expect(screen.queryByText('From the photos')).not.toBeInTheDocument();
+  unmount();
+  await saveResult({
+    triage_summary: { overall_status: 'ROUTINE ANNUAL SCREENING' },
+    systemic_risk: {
+      heart_risk: { ...heart, retinal_models: [{ target: 'acute_myocardial_infarction', label: 'previous heart attack', probability_percent: 11.2, dataset: 'mBRSET', n: 1291, positives: 98, auc: 0.71, auc_95ci: [0.65, 0.77], clinical_only_auc: 0.64, note: 'Not externally validated.' }] },
+      kidney_risk: kidney,
+    },
+    ophthalmic_diagnoses: { diabetic_retinopathy: {}, glaucoma: {}, hypertensive_retinopathy: {} },
+    biomarkers: [], lesion_breakdown: {}, metadata: {}, visual_layers: {},
+  });
+  render(<MemoryRouter><Results /></MemoryRouter>);
+  expect(await screen.findByText('From the photos')).toBeInTheDocument();
+  expect(screen.getByText(/Validated on mBRSET \(1291 patients/)).toBeInTheDocument();
+});

@@ -37,6 +37,7 @@ from pytorch_grad_cam import GradCAM
 from pytorch_grad_cam.utils.image import show_cam_on_image
 
 from diagnosis.systemic_risk import heart_risk as who_heart_risk, kidney_risk as scored_kidney_risk
+from utils.retinal_risk import RetinalRiskModels, form_to_inputs
 
 
 # ── Model Definition (must match the trained checkpoint) ─────────────
@@ -125,19 +126,23 @@ def measured_hypertension(sbp: Optional[int], dbp: Optional[int]) -> Optional[bo
     return sbp >= 140 or (dbp is not None and dbp >= 90)
 
 
+def combined_hypertension(diagnosed: Optional[bool], sbp: Optional[int], dbp: Optional[int]) -> Optional[bool]:
+    """High blood pressure if diagnosed/treated or measured 140/90+; unknown if neither is known."""
+    measured = measured_hypertension(sbp, dbp)
+    if diagnosed or measured:
+        return True
+    if diagnosed is False or measured is False:
+        return False
+    return None
+
+
 def clinical_scores(age, gender, blood_pressure, diabetes, smoking, height, weight, cholesterol=None,
                     hypertension_diagnosed=None, cvd_history=None, heart_failure=None,
                     leg_circulation=None, anaemia=None, proteinuria=None) -> Dict[str, dict]:
     """WHO 10-year cardiovascular risk and SCORED kidney screen from the patient form."""
     sbp, dbp = parse_blood_pressure(blood_pressure)
     bmi = compute_bmi(height, weight)
-    measured = measured_hypertension(sbp, dbp)
-    if hypertension_diagnosed or measured:
-        hypertension = True
-    elif hypertension_diagnosed is False or measured is False:
-        hypertension = False
-    else:
-        hypertension = None
+    hypertension = combined_hypertension(hypertension_diagnosed, sbp, dbp)
     heart = who_heart_risk(age, gender, sbp, smoking, bmi, cholesterol, diabetes, cvd_history)
     heart["score_type"] = "who_cvd_10yr_percent"
     kidney = scored_kidney_risk(age, gender, hypertension, diabetes, anaemia, cvd_history, heart_failure,
@@ -155,6 +160,7 @@ class OcuScanPredictor:
         # hard-coded 380 px while the model was trained at 256 px; at 380 the
         # heart output even ranks the healthy sample above the DR sample.
         self.img_size = int(self.config["img_size"])
+        self.retinal_models = RetinalRiskModels()
         self.model_name = self.config.get("model_name", "efficientnet_b4")
 
         self.device = torch.device("cpu")
@@ -221,7 +227,8 @@ class OcuScanPredictor:
                 dr_grade: int = None, explain: bool = True, cholesterol: float = None,
                 hypertension_diagnosed: Optional[bool] = None, cvd_history: Optional[bool] = None,
                 heart_failure: Optional[bool] = None, leg_circulation: Optional[bool] = None,
-                anaemia: Optional[bool] = None, proteinuria: Optional[bool] = None) -> dict:
+                anaemia: Optional[bool] = None, proteinuria: Optional[bool] = None,
+                alcohol: Optional[str] = None) -> dict:
         left_t, left_disp = self.preprocess(left_bytes)
         right_t, right_disp = self.preprocess(right_bytes)
         meta, sex_used = self.encode_metadata(age, gender)
@@ -244,9 +251,18 @@ class OcuScanPredictor:
         )
         inputs_used = ["left fundus photo", "right fundus photo", "age", f"sex ({sex_used})"]
 
+        # Retinal models trained on real outcomes (only those that passed their
+        # added-value test are loaded; none ship with the app yet).
+        sbp, dbp = parse_blood_pressure(blood_pressure)
+        inputs = form_to_inputs(age, gender, smoking, alcohol, compute_bmi(height, weight),
+                                combined_hypertension(hypertension_diagnosed, sbp, dbp))
+        embedding = ((left_feat + right_feat) / 2).cpu().numpy()
+        retinal = self.retinal_models.predict(embedding, inputs) if self.retinal_models.models else {}
+
         result = {}
         for task, prob, other in (("heart", heart_p, "kidney"), ("kidney", kidney_p, "heart")):
             entry = dict(scores[task])
+            entry["retinal_models"] = retinal.get(task, [])
             entry["model_output"] = {
                 "value": round(prob, 4),
                 "percent": round(prob * 100, 2),
@@ -266,5 +282,6 @@ class OcuScanPredictor:
             "reported_metrics": {k: v for k, v in self.config.items() if k.endswith("_auc")},
             "metrics_verified": bool(self.config.get("metrics_verified", False)),
             "metrics_note": self.config.get("metrics_note"),
+            "validated_retinal_models": [b["target"] for b in self.retinal_models.models],
         }
         return result

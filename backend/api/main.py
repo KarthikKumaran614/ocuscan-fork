@@ -201,7 +201,7 @@ def analyse_scan(req: Dict[str, Any], progress: Optional[Progress] = None) -> Di
                                    hypertension_diagnosed=req.get("hypertension_diagnosed"),
                                    cvd_history=req.get("cvd_history"), heart_failure=req.get("heart_failure"),
                                    leg_circulation=req.get("leg_circulation"), anaemia=req.get("anaemia"),
-                                   proteinuria=req.get("proteinuria"))
+                                   proteinuria=req.get("proteinuria"), alcohol=req.get("alcohol"))
 
     # 4. Overall triage: highest numeric urgency across specialties and eyes
     #    (0 routine, 1 monitor/review, 2 refer, 3 urgent, 4 emergency).
