@@ -207,22 +207,59 @@ The backend tests use the bundled sample images. The "DR" samples are the health
 - **Units.** Sizes are given in micrometres or millimetres using the camera's field of view (default 45°, about 288 µm of retina per degree). Set `OCUSCAN_CAMERA_FOV_DEG` if your camera differs (e.g. 30 for a 30° camera). This scale is approximate (±10-15%, depending on the eye's refraction).
 - **No hidden defaults.** A value that could not be measured is reported as "Not measurable", and the reason appears in the report's warnings.
 
-## Trained Segmentation Models (optional)
+## Trained Segmentation Models
 
-By default vessels are found with a Frangi filter, and the optic disc and cup with classical image processing. If trained weights exist in `backend/model/`, the app uses them automatically. `/health` and every report say which method ran.
+Trained weights for vessels and for the optic disc and cup ship in `backend/model/`, and the app uses them automatically. If they are removed, it falls back to the classical methods (Frangi filter for vessels, image processing for the disc and cup). `/health` and every report say which method ran.
 
-| File | Trained with | Data |
+| File | Trained with | Data | Licence |
+| :--- | :--- | :--- | :--- |
+| `vessel_unet.pth` + `.json` | `tools/train_vessel_unet.py` | [FIVES](https://doi.org/10.1038/s41597-022-01564-3): 800 photos with vessel masks | CC BY 4.0 |
+| `disc_cup_unet.pth` + `.json` | `tools/train_disc_cup.py` | [PAPILA](https://doi.org/10.1038/s41597-022-01388-1): 488 photos with disc/cup contours from two experts | GPL-3.0+ (check before commercial use) |
+
+### Held-out test results
+
+These scores are on photos the models never saw, measured through the same code the app uses.
+
+**Vessels.** Tested on the 200 FIVES test photos.
+
+| Measure | Frangi (old) | Trained U-Net |
 | :--- | :--- | :--- |
-| `vessel_unet.pth` + `.json` | `tools/train_vessel_unet.py` | [FIVES](https://doi.org/10.1038/s41597-022-01564-3): 800 photos with vessel masks |
-| `disc_cup_unet.pth` + `.json` | `tools/train_disc_cup.py` | [PAPILA](https://doi.org/10.1038/s41597-022-01388-1): 488 photos with disc/cup contours from two experts |
+| Dice | 0.29 | **0.82** |
+| Sensitivity | 0.18 | **0.80** |
+| Specificity | 0.995 | 0.984 |
+| AUC | 0.84 | **0.98** |
+
+**Optic disc and cup.** Tested on 98 PAPILA photos from 49 patients; no patient appears in both the training and test sets.
+
+| Measure | Classical (old) | Trained U-Net |
+| :--- | :--- | :--- |
+| Disc found | 72% | **95%** |
+| Disc Dice | 0.75 | **0.94** |
+| Cup Dice | 0.40 | **0.75** |
+| Vertical cup/disc ratio error vs expert | 0.256 | **0.065** (the two experts differ by 0.037) |
+
+**Glaucoma screen.** Tested on the same 98 photos against the clinical diagnosis.
+
+| Measure | Classical (old) | Trained U-Net |
+| :--- | :--- | :--- |
+| AUC | 0.53 | **0.85** (expert outlines reach 0.91) |
+| Sensitivity at the refer threshold | 0.47 | **0.68** |
+| Specificity at the refer threshold | 0.64 | **0.93** |
+
+The refer thresholds for the trained model (VCDR 0.50 refer, 0.45 borderline) were chosen on training patients only and are stored in `disc_cup_unet.json`. PAPILA is a single-centre Spanish dataset of 30° disc-centred photos, so these numbers may not carry over to other cameras or populations.
+
+The artery/vein ratio has **not** been validated against graded data. The RAV dataset could do this, but its licence is non-commercial. Reports mark the ratio as "limited" quality.
+
+### Retraining
 
 ```bash
 cd backend
 python tools/train_vessel_unet.py --fives /path/to/FIVES --iters 3000
-python tools/train_disc_cup.py --papila /path/to/PAPILA --iters 2000
+python tools/train_disc_cup.py --papila /path/to/PAPILA --iters 1500
+python -m tools.evaluate_glaucoma_papila --papila /path/to/PAPILA
 ```
 
-Each script tests on the dataset's held-out split, through the same code path the app uses, and next to the classical method. The scores are saved in the `.json` file beside the weights. On a CPU, expect 20-40 minutes per model; a Kaggle GPU notebook takes a few minutes.
+Each script tests on the dataset's held-out split and compares against the classical method. The scores are saved in the `.json` file beside the weights. On a CPU, expect 20-40 minutes per model; a Kaggle GPU notebook takes a few minutes.
 
 ---
 

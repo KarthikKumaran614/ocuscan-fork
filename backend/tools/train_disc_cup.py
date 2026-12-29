@@ -168,6 +168,27 @@ def evaluate(segmentor, data):
             "inter_expert_vcdr_mae": mean("inter_expert_vcdr_err")}, rows
 
 
+def choose_vcdr_thresholds(train, root):
+    try:
+        from tools.evaluate_glaucoma_papila import diagnoses
+        dx = diagnoses(root)
+    except Exception as e:  # no clinical data: keep the assessor's defaults
+        print("No clinical data for thresholds:", e)
+        return {"vcdr_refer": None, "vcdr_borderline": None}
+    v, y = [], []
+    for d in train:
+        lab = dx.get((d["patient"].zfill(3), d["eye"]))
+        g = vcdr(d["disc"], d["cup"])
+        if lab in (0, 1) and g is not None:
+            v.append(g); y.append(lab)
+    v, y = np.array(v), np.array(y)
+    if len(set(y)) < 2:
+        return {"vcdr_refer": None, "vcdr_borderline": None}
+    grid = np.round(np.arange(0.35, 0.76, 0.05), 2)
+    best = max(grid, key=lambda t: (v[y == 1] >= t).mean() + (v[y == 0] < t).mean())
+    return {"vcdr_refer": float(best), "vcdr_borderline": float(round(best - 0.05, 2))}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--papila", required=True)
@@ -210,6 +231,11 @@ def main(argv=None):
         if it % 100 == 0 or it == args.iters:
             print(f"iter {it}/{args.iters} loss {loss.item():.4f} ({time.time() - t0:.0f}s)", flush=True)
     model.eval()
+
+    # Referral cut-off on this annotation scale, from TRAINING patients only:
+    # the threshold with the best sensitivity + specificity on expert VCDR.
+    cfg.update(choose_vcdr_thresholds(train, args.papila))
+    print("VCDR thresholds (from training patients):", cfg["vcdr_refer"], cfg["vcdr_borderline"])
 
     from segmentation.optic_disc_segmentor import OpticDiscSegmentor
     with tempfile.TemporaryDirectory() as tmp:

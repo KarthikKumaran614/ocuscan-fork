@@ -105,26 +105,32 @@ class GlaucomaAssessor:
                     "recommendation": f"{reason} Retake the photo or assess the optic nerve clinically."}
 
         vcdr = float(vcdr)
+        # Cut-offs travel with the measurement method: a trained model reports
+        # VCDR on its annotators' scale, with thresholds chosen on its training data.
+        th = optic_disc_data.get("vcdr_thresholds") or {}
+        suspect_at = float(th.get("refer") or self.VCDR_SUSPECT)
+        borderline_at = float(th.get("borderline") or self.VCDR_BORDERLINE)
+        base["vcdr_thresholds_used"] = {"refer": suspect_at, "borderline": borderline_at}
         # 0-100 score for display/sorting only (VCDR-driven, ISNT supportive)
         score = float(np.clip((vcdr - 0.3) / 0.5 * 80.0, 0, 80)
                       + min(isnt_viol, 2) * 5 + min(rim_asymmetry, 1.0) * 10)
         score = float(np.clip(score, 0, 100))
 
-        if vcdr >= self.VCDR_SUSPECT:
+        if vcdr >= suspect_at:
             category = "Glaucoma suspect (large cup-to-disc ratio)"
             tier = "High Risk"
             icd10 = f"H40.02{lat}"  # open angle with borderline findings, high risk
             urgency, level = "Refer (within 4-6 weeks)", 2
             rec = ("Refer to an ophthalmologist for a glaucoma work-up: intraocular pressure, "
                    "gonioscopy, visual field test and OCT of the nerve fibre layer.")
-        elif vcdr >= self.VCDR_BORDERLINE and isnt_viol >= 1:
+        elif vcdr >= borderline_at and isnt_viol >= 1:
             category = "Glaucoma suspect (borderline cupping with ISNT rule not followed)"
             tier = "Moderate Risk"
             icd10 = f"H40.01{lat}"  # open angle with borderline findings, low risk
             urgency, level = "Refer (routine, within 3 months)", 2
             rec = ("Routine ophthalmology referral: measure intraocular pressure and obtain a "
                    "baseline visual field and OCT.")
-        elif vcdr >= self.VCDR_BORDERLINE:
+        elif vcdr >= borderline_at:
             category = "Borderline cupping"
             tier = "Low-Moderate Risk"
             icd10 = None

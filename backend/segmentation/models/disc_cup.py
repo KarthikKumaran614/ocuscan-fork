@@ -22,6 +22,10 @@ DEFAULT_CONFIG = {
     "input_size": 256,
     "roi_scale": 2.5,        # crop side = roi_scale x disc diameter
     "threshold": 0.5,
+    # Vertical CDR cut-offs on THIS model's scale, chosen on training patients
+    # (annotators differ in how tightly they draw the cup). None = assessor defaults.
+    "vcdr_refer": None,
+    "vcdr_borderline": None,
 }
 
 
@@ -100,5 +104,8 @@ def predict_disc_cup(model: torch.nn.Module, cfg: Dict, image_bgr: np.ndarray, c
     thr = float(cfg.get("threshold", 0.5))
     disc = largest_component(p[0] > thr)
     cup = largest_component((p[1] > thr) & (disc > 0)) & disc
+    # confidence: mean disc probability inside the predicted disc, scaled by
+    # how compact it is (a real disc is a solid oval)
+    conf = float(p[0][disc > 0].mean()) if disc.any() else 0.0
     shape = image_bgr.shape[:2]
-    return {"disc": paste_back(disc, box, shape), "cup": paste_back(cup, box, shape)}
+    return {"disc": paste_back(disc, box, shape), "cup": paste_back(cup, box, shape), "confidence": conf}

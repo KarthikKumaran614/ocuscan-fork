@@ -151,14 +151,30 @@ class RetinalPreprocessor:
         sigma = max(dd / 4.0, 1.0)
         blurred = cv2.GaussianBlur(lum_f, (0, 0), sigma)
         blurred[inner == 0] = blurred[inner > 0].min()
-        _, _, _, max_loc = cv2.minMaxLoc(blurred)
         vals = blurred[inner > 0]
         med = float(np.median(vals))
         mad = float(np.median(np.abs(vals - med))) + 1e-6
-        prominence = (float(blurred[max_loc[1], max_loc[0]]) - med) / (1.4826 * mad)
-        return {"center": (int(max_loc[0]), int(max_loc[1])),
+        # Up to 3 candidate bright spots, at least 1.5 disc diameters apart:
+        # a lens reflex or bright lesion can outshine the disc, so a trained
+        # disc model can check each candidate.
+        work = blurred.copy()
+        floor = float(work.min())
+        cands = []
+        for _ in range(3):
+            _, peak, _, loc = cv2.minMaxLoc(work)
+            if peak <= floor:
+                break
+            cands.append({"center": (int(loc[0]), int(loc[1])),
+                          "prominence": float((peak - med) / (1.4826 * mad)),
+                          "brightness_ratio": float(peak / max(med, 1.0))})
+            cv2.circle(work, (int(loc[0]), int(loc[1])), int(1.5 * dd), floor, -1)
+        best = cands[0] if cands else {"center": (int(geo["cx"]), int(geo["cy"])), "prominence": 0.0,
+                                       "brightness_ratio": 1.0}
+        return {"center": best["center"],
                 "expected_diameter": float(dd),
-                "prominence": float(prominence)}
+                "prominence": best["prominence"],
+                "brightness_ratio": best["brightness_ratio"],
+                "candidates": cands}
 
     @staticmethod
     def locate_fovea(image_bgr: np.ndarray, fov_mask: np.ndarray,

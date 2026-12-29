@@ -93,7 +93,7 @@ class LesionDetector:
         dd = disc_diameter or D * expected_disc_fraction()
         if disc_center is None:
             loc = self.pre.locate_optic_disc(image_bgr, fov)
-            disc_center = loc["center"] if loc["prominence"] >= 2.5 else None
+            disc_center = loc["center"] if loc["brightness_ratio"] >= 1.15 else None
         if fovea_center is None and disc_center is not None:
             fovea_center = self.pre.locate_fovea(image_bgr, fov, disc_center, dd)["center"]
 

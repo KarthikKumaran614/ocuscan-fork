@@ -112,7 +112,7 @@ class VesselCalibreAnalyzer:
         # Classify among the major vessels only: Knudtson uses the six widest
         # of each kind, and small branches add noise to the artery/vein split.
         segments = sorted(segments, key=lambda s: s["width_px"], reverse=True)[:self.MAX_SEGMENTS]
-        labels_av = self._classify(segments)
+        labels_av = self._classify(segments, cy)
         arteries = [s for s, lab in zip(segments, labels_av) if lab == "artery"]
         veins = [s for s, lab in zip(segments, labels_av) if lab == "vein"]
         scale = um_per_px or 1.0
@@ -281,18 +281,33 @@ class VesselCalibreAnalyzer:
         return float(right - left), bg, depth / bg
 
     @staticmethod
-    def _classify(segments: List[Dict[str, Any]]) -> List[str]:
-        """2-means on standardised [red darkness, green darkness, width]; darker cluster = veins."""
-        feats = np.array([[s["red_darkness"], s["green_darkness"], s["width_px"]] for s in segments])
-        z = (feats - feats.mean(axis=0)) / (feats.std(axis=0) + 1e-6)
+    def _classify(segments: List[Dict[str, Any]], disc_cy: float = None) -> List[str]:
+        """
+        Artery or vein by 2-means on [red darkness, green darkness, width];
+        the darker cluster is called veins. Features are standardised within
+        each half of the image (above / below the disc), because uneven
+        illumination makes every vessel in a darker half look "vein-like".
+        """
+        feats = np.array([[s["red_darkness"], s["green_darkness"], s["width_px"]] for s in segments], float)
+        z = np.zeros_like(feats)
+        if disc_cy is not None:
+            upper = np.array([float(np.mean(s["points"][1])) < disc_cy for s in segments])
+            groups = [g for g in (upper, ~upper) if g.sum() >= 3]
+            if len(groups) == 2:
+                for g in groups:
+                    z[g] = (feats[g] - feats[g].mean(axis=0)) / (feats[g].std(axis=0) + 1e-6)
+            else:
+                z = (feats - feats.mean(axis=0)) / (feats.std(axis=0) + 1e-6)
+        else:
+            z = (feats - feats.mean(axis=0)) / (feats.std(axis=0) + 1e-6)
         z *= np.array([2.0, 1.0, 0.6])  # red-channel darkness is the most reliable A/V cue
         score = z.sum(axis=1)
         c = np.array([z[np.argmin(score)], z[np.argmax(score)]])
         assign = np.zeros(len(z), dtype=int)
-        for _ in range(20):
+        for it in range(20):
             d = ((z[:, None, :] - c[None, :, :]) ** 2).sum(axis=2)
             new = d.argmin(axis=1)
-            if (new == assign).all() and _ > 0:
+            if it > 0 and (new == assign).all():
                 break
             assign = new
             for k in (0, 1):

@@ -222,6 +222,8 @@ class OpticDiscSegmentor:
             'cup_mask_b64': cup_mask_b64,
             'scale_info': si,
             'method': self.model_type,
+            'vcdr_thresholds': ({"refer": self.cfg.get("vcdr_refer"), "borderline": self.cfg.get("vcdr_borderline")}
+                                if self.cfg and self.cfg.get("vcdr_refer") else None),
         }
 
     def _predict_deeplab(self, processed: np.ndarray) -> tuple:
@@ -245,7 +247,10 @@ class OpticDiscSegmentor:
     # instead of producing a meaningless cup-to-disc ratio.
     DISC_DIAMETER_RANGE = (0.55, 1.7)
     MIN_DISC_AXIS_RATIO = 0.6
-    MIN_DISC_PROMINENCE = 2.5  # robust SDs brighter than the retina
+    # A real disc is >= ~1.15x brighter than the median retina at disc scale
+    # (PAPILA: 5th percentile 1.21); blank or unevenly lit retinas score 1.00-1.10.
+    # (The old gate, 2.5 robust SDs, rejected ~40% of real discs on PAPILA.)
+    MIN_DISC_BRIGHTNESS_RATIO = 1.15
 
     def _predict_roi_unet(self, canvas_bgr: np.ndarray, fov_mask: np.ndarray) -> dict:
         """Trained model: locate the disc classically, then segment disc and cup in a crop around it."""
@@ -256,20 +261,29 @@ class OpticDiscSegmentor:
         loc = self.preprocessor.locate_optic_disc(canvas_bgr, fov_mask)
         dd = loc["expected_diameter"]
         out["expected_diameter"] = dd
-        if loc["prominence"] < self.MIN_DISC_PROMINENCE:
-            out["reason"] = "No optic disc visible (no bright disc-sized region)."
-            return out
-        pred = predict_disc_cup(self.model, self.cfg, canvas_bgr, loc["center"], dd, self.device)
-        disc = pred["disc"] & fov_mask.astype(np.uint8)
-        if disc.sum() == 0:
-            out["reason"] = "Model found no optic disc in the region."
-            return out
-        ys, xs = np.nonzero(disc)
-        eq = 2.0 * np.sqrt(len(xs) / np.pi)
         lo, hi = self.DISC_DIAMETER_RANGE
-        if not (lo * dd <= eq <= hi * dd):
-            out["reason"] = f"Detected disc size implausible ({eq / dd:.2f} x expected)."
+        best = None
+        # Check each bright candidate with the model; keep the most confident
+        # plausible disc (the brightest spot is a reflex or lesion in ~1 in 8 photos).
+        for cand in loc.get("candidates") or [loc]:
+            if cand["brightness_ratio"] < self.MIN_DISC_BRIGHTNESS_RATIO:
+                continue
+            pred = predict_disc_cup(self.model, self.cfg, canvas_bgr, cand["center"], dd, self.device)
+            disc = pred["disc"] & fov_mask.astype(np.uint8)
+            if disc.sum() == 0:
+                continue
+            eq = 2.0 * np.sqrt(disc.sum() / np.pi)
+            if not (lo * dd <= eq <= hi * dd):
+                continue
+            if best is None or pred["confidence"] > best[0]["confidence"]:
+                best = (pred, disc)
+        if best is None:
+            out["reason"] = ("No optic disc visible (no bright disc-sized region)."
+                             if loc["brightness_ratio"] < self.MIN_DISC_BRIGHTNESS_RATIO
+                             else "Model found no plausible optic disc.")
             return out
+        pred, disc = best
+        ys, xs = np.nonzero(disc)
         out.update(disc_mask=disc, disc_found=True, disc_center=self._find_centroid(disc),
                    expected_diameter=float(ys.max() - ys.min() + 1))
         cup = pred["cup"] & disc
@@ -307,7 +321,7 @@ class OpticDiscSegmentor:
         loc = self.preprocessor.locate_optic_disc(canvas_bgr, fov_mask)
         dd = loc["expected_diameter"]
         result["expected_diameter"] = dd
-        if loc["prominence"] < self.MIN_DISC_PROMINENCE:
+        if loc["brightness_ratio"] < self.MIN_DISC_BRIGHTNESS_RATIO:
             result["reason"] = "No optic disc visible (no bright disc-sized region)."
             return result
 
