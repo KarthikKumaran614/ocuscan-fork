@@ -329,6 +329,8 @@ Copy the `model_<target>.joblib` files that pass into `backend/model/systemic/`.
 
 mBRSET is small for heart and kidney outcomes, so expect wide intervals; it is a first real test. UK Biobank is where published retinal heart-risk models were validated.
 
+**First real run (China-Fundus-CIMT, 2,035 patients, carotid wall thickening as the heart marker):** age and sex alone gave AUC 0.849. Adding the photos gave 0.845, a gain of -0.003 (95% CI -0.008 to +0.001; permutation p = 0.06). The photos did not add to age and sex, so no photo model is shipped. See `docs/validation/china_fundus_cimt.md`. No open dataset pairs fundus photos with kidney results; AI-READI (free, approval needed) has creatinine and urine albumin.
+
 ## Server Behaviour
 
 - **Scans never block the server.** Each scan runs on a fixed pool of worker threads, so health checks, the History page and progress polls stay responsive while scans run. `OCUSCAN_SCAN_WORKERS` (default 2) scans run at once; up to `OCUSCAN_MAX_PENDING_SCANS` (default 16) can be queued or running, after which the server answers HTTP 503 "Server busy".
