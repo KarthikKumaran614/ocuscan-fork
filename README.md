@@ -329,7 +329,7 @@ Copy the `model_<target>.joblib` files that pass into `backend/model/systemic/`.
 
 mBRSET is small for heart and kidney outcomes, so expect wide intervals; it is a first real test. UK Biobank is where published retinal heart-risk models were validated.
 
-**First real run (China-Fundus-CIMT, 2,035 patients, carotid wall thickening as the heart marker):** age and sex alone gave AUC 0.849. Adding the photos gave 0.845, a gain of -0.003 (95% CI -0.008 to +0.001; permutation p = 0.06). The photos did not add to age and sex, so no photo model is shipped. See `docs/validation/china_fundus_cimt.md`. No open dataset pairs fundus photos with kidney results; AI-READI (free, approval needed) has creatinine and urine albumin.
+**First real run (China-Fundus-CIMT, all 2,903 patients, carotid wall thickening as the heart marker):** age and sex alone gave AUC 0.853. With the photos added it was 0.849, a gain of -0.004 (95% CI -0.007 to -0.001; permutation p = 0.395). The photos did not add to age and sex, so no photo model is shipped. Details are in `docs/validation/china_fundus_cimt.md`. No open dataset pairs fundus photos with kidney results; AI-READI (free, approval needed) has creatinine and urine albumin.
 
 ## Server Behaviour
 

@@ -4,11 +4,11 @@
 
 ## Data
 
-China-Fundus-CIMT (Guo et al., *Scientific Data* 2025; figshare 10.6084/m9.figshare.27907056, CC0). It has fundus photos of both eyes and carotid intima-media thickness (CIMT) measured by ultrasound. A CIMT of 0.9 mm or more marks a thickened carotid wall, an early sign of atherosclerosis. The archive download was cut short, so 2,035 of its 2,903 patients were used (4,071 photos). This subset matches the full dataset: 72.8% vs 70.8% thickened, mean age 48.5 vs 47.9, the same sex mix, and all 100 patients of the official test split.
+China-Fundus-CIMT (Guo et al., *Scientific Data* 2025; figshare 10.6084/m9.figshare.27907056, CC0). It has fundus photos of both eyes and carotid intima-media thickness (CIMT) measured by ultrasound. A CIMT of 0.9 mm or more marks a thickened carotid wall, an early sign of atherosclerosis. All 2,903 patients (5,806 photos) were used: 2,054 thickened and 849 normal, ages 13 to 86.
 
 ## Method
 
-`python -m tools.train_systemic --cimt DATA --repeats 3 --permutations 99`
+`python -m tools.train_systemic --cimt DATA --repeats 3 --permutations 199`
 
 - Photo features: the frozen OcuScan encoder, averaged over both eyes and reduced by PCA inside each training fold.
 - Compared models: logistic regression on age and sex, against the same with the photo features added.
@@ -18,12 +18,14 @@ China-Fundus-CIMT (Guo et al., *Scientific Data* 2025; figshare 10.6084/m9.figsh
 
 | | AUC, age and sex | AUC, age, sex and photos | Gain (95% CI) |
 | :--- | :--- | :--- | :--- |
-| Cross-validation (2,036 patients, 1482 thickened) | 0.849 (0.831-0.868) | 0.845 (0.827-0.864) | -0.003 (-0.008 to +0.001) |
-| Official test split (100 patients) | 0.947 | 0.945 | -0.002 (-0.022 to +0.015) |
+| Cross-validation (2,903 patients, 2054 thickened) | 0.853 (0.837-0.867) | 0.849 (0.833-0.864) | -0.004 (-0.007 to -0.001) |
+| Official test split (100 patients) | 0.945 (0.9-0.981) | 0.937 (0.886-0.977) | -0.008 (-0.027 to +0.007) |
 
-Permutation test p = 0.06, so no added value was shown.
+Permutation test with 199 shuffles: p = 0.395. Calibration slope: 1.03 for age and sex, 0.94 with the photos. Adding the photos made the model slightly worse, not better.
 
-Further checks on the same data (5-fold cross-validation):
+A first run on 2,035 of the patients (from an interrupted download) gave the same answer: 0.849 against 0.845, permutation p = 0.06.
+
+Further checks on the first 2,035 patients (5-fold cross-validation):
 
 - Age alone: AUC 0.841.
 - Photos alone: AUC 0.765 with 32 PCA components, 0.773 with 128.
